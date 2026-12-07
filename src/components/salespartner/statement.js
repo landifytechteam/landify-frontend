@@ -2,7 +2,7 @@ import { COMMISSION_STATUSES, statusInfo } from "../../context/salespartner/part
 import { downloadCsv } from "../../utils/csv";
 import { fullDate } from "../../utils/format";
 
-// TODO (backend): a signed PDF statement (e.g. GET /partner/commissions/statement.pdf)
+// TODO (backend): a signed PDF statement (e.g. GET /partners/commissions/statement.pdf)
 // would be more official. Until then the statement is a CSV built in the browser.
 
 /** Statement = every commission matching the filters, as a CSV the partner can keep. */

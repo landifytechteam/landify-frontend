@@ -31,7 +31,9 @@ function Review({ submission: s, onChanged }) {
   const { position, total, prevId, nextId } = s.queue;
 
   // Start at the top when moving to the next submission
-  useEffect(() => window.scrollTo({ top: 0 }), []);
+  useEffect(() => {
+    window.scrollTo({ top: 0 }); // braces: newer Chrome returns a Promise here, which React would call as cleanup
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -115,7 +117,7 @@ function PropertyFacts({ s }) {
         items={[
           { label: "Property type", value: d.type },
           { label: "Plot size", value: d.plotSize },
-          { label: "Number of plots", value: `${d.plots} plots` },
+          { label: "Number of plots", value: d.plots != null ? `${d.plots} plots` : "–" },
           { label: "Total site area", value: d.area },
           { label: "Listed price / plot", value: naira(d.price) },
           { label: "Submitted title", value: d.title },
@@ -141,13 +143,13 @@ function Documents({ s, isPending }) {
 
   const open = (doc) => {
     if (doc.url) window.open(doc.url, "_blank", "noopener");
-    else toast(`${doc.file} would open here once the backend serves files.`);
+    else toast(`${doc.name} has no file link from the server yet.`);
     setOpenedFiles((set) => new Set(set).add(doc.file));
   };
 
   const columns = [
     { key: "name", header: "Document", render: (d) => <Stacked main={d.name} sub={d.file} /> },
-    { key: "file", header: "File", render: (d) => `PDF · ${d.size}` },
+    { key: "file", header: "File", render: (d) => [d.type || null, d.size].filter(Boolean).join(" · ") },
     { key: "review", header: "Review", render: (d) => (d.reviewed ? <StatusBadge status="reviewed" /> : <StatusBadge tone="grey">Not opened</StatusBadge>) },
     {
       key: "action",
@@ -172,7 +174,7 @@ function Documents({ s, isPending }) {
       }
       flush
     >
-      <DataTable columns={columns} rows={docs} rowKey="file" minWidth={560} />
+      <DataTable columns={columns} rows={docs} rowKey="file" minWidth={560} empty="The company hasn't attached any documents to this listing." />
     </Panel>
   );
 }
@@ -184,7 +186,7 @@ function CompanyCard({ s }) {
       <dl className="space-y-4 text-sm">
         <div>
           <dt className="text-body">Company</dt>
-          <dd className="mt-1 font-semibold text-ink">{c.name} · {c.id}</dd>
+          <dd className="mt-1 font-semibold text-ink">{[c.name, c.id].filter(Boolean).join(" · ") || "–"}</dd>
         </div>
         <div>
           <dt className="text-body">Submitted by</dt>
@@ -192,12 +194,14 @@ function CompanyCard({ s }) {
         </div>
         <div>
           <dt className="text-body">Platform standing</dt>
-          <dd className="mt-1 font-semibold text-ink">{companyStanding[c.status]}</dd>
+          <dd className="mt-1 font-semibold text-ink">{companyStanding[c.status] ?? "–"}</dd>
         </div>
       </dl>
-      <Link to={`/superadmin/companies/${c.id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">
-        Open company governance <ArrowRight className="h-4 w-4" />
-      </Link>
+      {c.id && (
+        <Link to={`/superadmin/companies/${c.id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">
+          Open company governance <ArrowRight className="h-4 w-4" />
+        </Link>
+      )}
     </Panel>
   );
 }
@@ -259,13 +263,13 @@ function DecisionArea({ s, onDecided }) {
             </li>
           ))}
         </ul>
-        {s.checklistBy && <p className="mt-4 text-xs text-body">Reviewed by {s.checklistBy.name} · {dayMonth(s.checklistBy.at)}, {timeWAT(s.checklistBy.at)} WAT</p>}
+        {s.checklistBy?.at && <p className="mt-4 text-xs text-body">Reviewed by {s.checklistBy.name} · {dayMonth(s.checklistBy.at)}, {timeWAT(s.checklistBy.at)} WAT</p>}
       </Panel>
 
       {!isPending ? (
         <Panel title="Decision recorded">
           <StatusBadge status={s.moderation} />
-          {s.decision && <p className="mt-3 text-sm text-body">By {s.decision.by} · {fullDateTime(s.decision.at)}</p>}
+          {s.decision && <p className="mt-3 text-sm text-body">By {s.decision.by}{s.decision.at ? ` · ${fullDateTime(s.decision.at)}` : ""}</p>}
           {s.decisionReason && <p className="mt-3 text-sm text-ink">{s.decisionReason}</p>}
           {s.moderation === "approved" && (
             <p className="mt-3 text-sm text-body">Publication: <span className="font-semibold text-ink">{s.publication === "published" ? "Published" : "Unpublished"}</span></p>

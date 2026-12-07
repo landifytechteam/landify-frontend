@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Modal } from "../dashboard/Modal";
 import { Button, FormError } from "../dashboard/ui";
 import { Field, Select } from "../dashboard/controls";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 const STATES = [
   "Abia",
@@ -77,7 +79,7 @@ export function CompanyFormModal({ open, onClose, company, ...formProps }) {
 }
 
 function CompanyForm({ onClose, company, onSubmit, busy, error }) {
-  const [values, setValues] = useState(empty);
+  const [values, setValues, draft] = useDraft(`superadmin:company-form:${company?.id ?? "new"}`, empty);
   const [touched, setTouched] = useState(false);
 
   const set = (name) => (e) =>
@@ -100,11 +102,15 @@ function CompanyForm({ onClose, company, onSubmit, busy, error }) {
       ...values,
       legalName: values.legalName.trim() || values.name.trim(),
     };
-    if (await onSubmit(body)) onClose();
+    if (await onSubmit(body)) {
+      draft.clear();
+      onClose();
+    }
   };
 
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
+      <DraftNotice draft={draft} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field
           label="Company name"

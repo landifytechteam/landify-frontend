@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ArrowUp,
+  Building2,
   CalendarDays,
   ChevronRight,
   Coins,
@@ -20,7 +21,7 @@ import useAuth from "../../context/useAuth";
 import { useRequest } from "../../context/hooks";
 import { CLIENT_STATUSES, partnerApi } from "../../context/salespartner/partnerApi";
 import { usePartnerProperties } from "../../context/salespartner/usePartnerProperties";
-import { ErrorState, LoadingState, Panel } from "../../components/dashboard/ui";
+import { ErrorState, LoadingState, Notice, Panel } from "../../components/dashboard/ui";
 import { Select } from "../../components/dashboard/controls";
 import { Avatar, PartnerBadge, PartnerStat, Trend } from "../../components/salespartner/shared";
 import { PartnerPropertyCard } from "../../components/salespartner/PartnerPropertyCard";
@@ -71,7 +72,8 @@ export default function SalesPartnerLandingPage() {
     ? properties.data.map((p) => ({ value: p.id, label: p.name }))
     : (clients.data?.properties ?? []);
 
-  const salesLeft = Math.max(0, perf.monthlyTarget - perf.salesCount);
+  // No monthly target on the backend yet (null): the target message is hidden
+  const salesLeft = perf.monthlyTarget == null ? null : Math.max(0, perf.monthlyTarget - perf.salesCount);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -89,6 +91,18 @@ export default function SalesPartnerLandingPage() {
             {today()}
           </span>
         </Reveal>
+
+        {dashboard.data.missingRoutes.length > 0 && (
+          <Notice tone="gold" title="Your figures will appear once Landify's server is updated">
+            The sales partner service isn't switched on yet, so clients, sales and commissions show as zero for now. Waiting on: {dashboard.data.missingRoutes.join(", ")}.
+          </Notice>
+        )}
+        {!user?.companyId && (
+          <Notice icon={Building2} title="Join a company to start selling">
+            You add clients and earn commission for a company you've joined.{" "}
+            <Link to="companies" className="font-semibold text-brand-600 underline-offset-2 hover:underline">See companies</Link>
+          </Notice>
+        )}
 
         <div className="reveal-stagger grid gap-4 sm:grid-cols-2 wide:grid-cols-4">
           <PartnerStat label="Total Clients" value={stats.totalClients} icon={Users}>
@@ -115,7 +129,9 @@ export default function SalesPartnerLandingPage() {
             action={<ViewAll to="clients" />}
             flush
           >
-            {clients.error && !clients.data ? (
+            {clients.error && !clients.data && dashboard.data.missingRoutes.includes("GET /partners/clients") ? (
+              <p className="px-5 pb-6 text-sm text-body sm:px-6">Your clients will show here once the server is updated.</p>
+            ) : clients.error && !clients.data ? (
               <div className="px-5 pb-5 sm:px-6"><ErrorState message={clients.error} onRetry={clients.reload} /></div>
             ) : !clients.data ? (
               <LoadingState />
@@ -155,6 +171,7 @@ export default function SalesPartnerLandingPage() {
               </MiniStat>
               <MiniStat label="Conversion Rate" value={`${perf.conversionRate}%`} change={perf.conversionChangePct} />
             </div>
+            {perf.monthlyTarget != null && (
             <div className="mt-4 flex items-center gap-3 rounded-lg bg-brand-50 px-4 py-3">
               <Target className="h-6 w-6 shrink-0 text-gold-500" aria-hidden />
               <div className="text-sm">
@@ -166,6 +183,7 @@ export default function SalesPartnerLandingPage() {
                 </p>
               </div>
             </div>
+            )}
           </Panel>
         </div>
 
@@ -175,7 +193,7 @@ export default function SalesPartnerLandingPage() {
           ) : !properties.data ? (
             <LoadingState label="Loading properties…" />
           ) : properties.data.length === 0 ? (
-            <p className="py-6 text-center text-sm text-body">No approved properties are listed for your company yet.</p>
+            <p className="py-6 text-center text-sm text-body">{user?.companyId ? "No approved properties are listed for your company yet." : "No published properties to market yet."}</p>
           ) : (
             <div className="reveal-stagger grid gap-4 sm:grid-cols-2 wide:grid-cols-4">
               {properties.data.slice(0, 4).map((p) => (

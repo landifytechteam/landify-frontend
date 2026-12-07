@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button, FormError } from "./ui";
 import { Field } from "./controls";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../ui/DraftNotice";
 
 /** Centred dialog. Closes on Escape or a click on the dark backdrop. */
 export function Modal({
@@ -31,7 +33,7 @@ export function Modal({
   }, [open]);
 
   if (!open) return null;
-  const width = { md: "max-w-lg", lg: "max-w-3xl" }[size];
+  const width = { md: "max-w-lg", lg: "max-w-3xl", xl: "max-w-5xl" }[size];
 
   return (
     <div
@@ -82,6 +84,7 @@ export function ReasonDialog({
   onClose,
   title,
   description,
+  draftKey,
   ...formProps
 }) {
   return (
@@ -91,12 +94,14 @@ export function ReasonDialog({
       title={title}
       description={description}
     >
-      <ReasonForm onClose={onClose} {...formProps} />
+      {/* The title names the action and the record ("Reject Wale Capital?"), so it keys the draft unless a draftKey is given */}
+      <ReasonForm key={draftKey ?? title} onClose={onClose} draftKey={draftKey ?? (title ? `reason:${title}` : null)} {...formProps} />
     </Modal>
   );
 }
 
 function ReasonForm({
+  draftKey,
   onClose,
   onConfirm,
   busy,
@@ -104,18 +109,22 @@ function ReasonForm({
   confirmLabel,
   variant = "danger",
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason, draft] = useDraft(draftKey, "");
   const [touched, setTouched] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     setTouched(true);
     if (!reason.trim()) return;
-    if (await onConfirm(reason.trim())) onClose();
+    if (await onConfirm(reason.trim())) {
+      draft.clear();
+      onClose();
+    }
   };
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <DraftNotice draft={draft} />
       <Field
         label="Reason (recorded in the audit log)"
         multiline

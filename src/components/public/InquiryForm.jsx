@@ -4,6 +4,8 @@ import { publicApi } from "../../context/public/publicApi";
 import { useAction } from "../../context/hooks";
 import { Button, FormError } from "../dashboard/ui";
 import { Field } from "../dashboard/controls";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 const isEmail = (v) => /^\S+@\S+\.\S+$/.test(v);
 const isPhone = (v) => /^\+?[\d\s-]{10,16}$/.test(v.trim());
@@ -14,7 +16,7 @@ const isPhone = (v) => /^\+?[\d\s-]{10,16}$/.test(v.trim());
  */
 export function InquiryForm({ property }) {
   const send = useAction(publicApi.submitInquiry);
-  const [values, setValues] = useState({
+  const [values, setValues, draft] = useDraft(`inquiry:${property.id}`, {
     fullName: "",
     email: "",
     phone: "",
@@ -48,7 +50,10 @@ export function InquiryForm({ property }) {
       phone: values.phone.trim(),
       message: values.message.trim(),
     });
-    if (ok) setSent(true);
+    if (ok) {
+      draft.clear();
+      setSent(true);
+    }
   };
 
   if (sent) {
@@ -65,6 +70,7 @@ export function InquiryForm({ property }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
+      <DraftNotice draft={draft} />
       <Field label="Full name" value={values.fullName} onChange={set("fullName")} error={show("fullName")} autoComplete="name" />
       <Field label="Email address" type="email" value={values.email} onChange={set("email")} error={show("email")} autoComplete="email" />
       <Field label="Phone number" type="tel" value={values.phone} onChange={set("phone")} error={show("phone")} placeholder="+234 801 234 5678" autoComplete="tel" />

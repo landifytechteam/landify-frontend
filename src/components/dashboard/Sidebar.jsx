@@ -50,17 +50,30 @@ export function Sidebar({ nav, badges = {}, user, onLogout, open, onClose }) {
           ))}
         </nav>
 
-        {nav.note && (
-          <div className="mt-8 rounded-lg border border-white/15 px-4 py-4">
-            <ShieldCheck className="h-5 w-5 text-gold-500" aria-hidden />
-            <p className="mt-3 text-sm font-semibold">{nav.note.title}</p>
-            <p className="mt-1.5 text-xs leading-5 text-white/75">{nav.note.body}</p>
-          </div>
-        )}
+        {nav.note && <SidebarNote note={nav.note} onNavigate={onClose} />}
 
         <UserMenu user={user} title={nav.userTitle} onLogout={onLogout} />
       </aside>
     </>
+  );
+}
+
+/** Card under the menu. With `note.to` the whole card is a link (e.g. the client's "Here to help you"). */
+function SidebarNote({ note, onNavigate }) {
+  const Icon = note.icon ?? ShieldCheck;
+  const body = (
+    <>
+      <Icon className="h-5 w-5 text-gold-500" aria-hidden />
+      <p className="mt-3 text-sm font-semibold">{note.title}</p>
+      <p className="mt-1.5 text-xs leading-5 text-white/75">{note.body}</p>
+    </>
+  );
+  const classes = "mt-8 block rounded-lg border border-white/15 px-4 py-4";
+  if (!note.to) return <div className={classes}>{body}</div>;
+  return (
+    <NavLink to={note.to} onClick={onNavigate} className={`${classes} transition-colors hover:bg-white/5`}>
+      {body}
+    </NavLink>
   );
 }
 

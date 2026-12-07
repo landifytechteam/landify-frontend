@@ -26,6 +26,12 @@ export function FeaturedProperties({ properties }) {
           </ButtonLink>
         </Reveal>
 
+        {properties.length === 0 && (
+          <p className="mt-9 rounded-xl border border-dashed border-line px-6 py-10 text-center text-body">
+            No listings yet. Published properties from Landify companies will appear here.
+          </p>
+        )}
+
         <div className="reveal-stagger mt-9 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {properties.map((p) => (
             <Reveal key={p.id}>

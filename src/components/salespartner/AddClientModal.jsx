@@ -5,6 +5,8 @@ import { Field, Select } from "../dashboard/controls";
 import { useAction } from "../../context/hooks";
 import { partnerApi } from "../../context/salespartner/partnerApi";
 import { isEmail, isNigerianPhone } from "../../utils/validation";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 const EMPTY = { fullName: "", email: "", phone: "", propertyId: "" };
 
@@ -13,7 +15,7 @@ const EMPTY = { fullName: "", email: "", phone: "", propertyId: "" };
  * property picker. `onCreated(client)` runs after a successful save.
  */
 export function AddClientModal({ open, onClose, properties = [], onCreated }) {
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm, draft] = useDraft("partner:add-client", EMPTY);
   const [errors, setErrors] = useState({});
   const save = useAction(partnerApi.createClient);
 
@@ -23,8 +25,8 @@ export function AddClientModal({ open, onClose, properties = [], onCreated }) {
     setErrors((errs) => ({ ...errs, [name]: undefined }));
   };
 
+  // Closing keeps what was typed (shown again next time); only a saved client clears it
   const close = () => {
-    setForm(EMPTY);
     setErrors({});
     save.clearError();
     onClose();
@@ -43,6 +45,7 @@ export function AddClientModal({ open, onClose, properties = [], onCreated }) {
     const body = { ...form, propertyId: form.propertyId || undefined, propertyName: property?.label };
     const created = await save.run(body);
     if (created) {
+      draft.discard();
       onCreated?.(created);
       close();
     }
@@ -64,6 +67,7 @@ export function AddClientModal({ open, onClose, properties = [], onCreated }) {
       }
     >
       <form id="add-client-form" onSubmit={submit} noValidate className="space-y-4">
+        <DraftNotice draft={draft} />
         <FormError>{save.error}</FormError>
         <Field label="Full name" value={form.fullName} onChange={set("fullName")} error={errors.fullName} autoComplete="off" />
         <div className="grid gap-4 sm:grid-cols-2">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, Ban, CircleCheck, Pencil, UserPlus } from "lucide-react";
+import { ArrowRight, Ban, CircleCheck, CircleX, Pencil, UserPlus } from "lucide-react";
 import { superAdminApi } from "../../context/superadmin/superAdminApi";
 import { useAction, useRequest } from "../../context/superadmin/hooks";
 import { Breadcrumbs, Button, DetailList, ErrorState, LoadingState, Panel, StatCard, StatGrid, StatusBadge } from "../../components/dashboard/ui";
@@ -9,9 +9,36 @@ import { DataTable, Stacked } from "../../components/dashboard/DataTable";
 import { ReasonDialog } from "../../components/dashboard/Modal";
 import { CompanyFormModal } from "../../components/superadmin/CompanyFormModal";
 import { InviteAdminModal } from "../../components/superadmin/InviteAdminModal";
+import { CacCheckButton } from "../../components/superadmin/CacCheckButton";
 import { useToast } from "../../components/dashboard/useToast";
 import { useRefreshBadges } from "../../context/superadmin/useRefreshBadges";
 import { dayMonth, fullDate, fullDateTime, timeWAT } from "../../utils/format";
+
+// What each status change says and does. "rejected" and "suspended" both use the
+// backend's reject route (it has no separate suspend).
+const STATUS_CHANGES = {
+  active: {
+    title: (c) => `${c.status === "under_review" ? "Approve" : "Reactivate"} ${c.name}?`,
+    description: "The company can list properties and submit them for approval.",
+    label: (c) => (c.status === "under_review" ? "Approve company" : "Reactivate company"),
+    variant: "primary",
+    done: (c) => `${c.name} is approved and can now list properties.`,
+  },
+  rejected: {
+    title: (c) => `Reject ${c.name}?`,
+    description: "The company stays blocked from listing. Its administrators see your reason and can correct their details.",
+    label: () => "Reject company",
+    variant: "danger",
+    done: (c) => `${c.name} was rejected.`,
+  },
+  suspended: {
+    title: (c) => `Suspend ${c.name}?`,
+    description: "Its administrators lose access and new submissions are blocked. Published properties stay as they are.",
+    label: () => "Suspend company",
+    variant: "danger",
+    done: (c) => `${c.name} suspended. Its administrators have lost access.`,
+  },
+};
 
 const SUBMISSION_FILTERS = [
   { value: "all", label: "All" },
@@ -43,8 +70,10 @@ function CompanyDetail({ data, reload }) {
   const invite = useAction(superAdminApi.inviteAdmin);
   const resend = useAction(superAdminApi.resendInvite);
 
-  const suspended = c.status === "suspended";
-  const nextStatus = c.status === "active" ? "suspended" : "active";
+  const suspended = c.status === "suspended" || c.status === "rejected";
+  // Under review → Approve or Reject. Active → Suspend. Rejected/suspended → Reactivate.
+  const statusButtons = c.status === "under_review" ? ["active", "rejected"] : c.status === "active" ? ["suspended"] : ["active"];
+  const change = dialog?.startsWith("status:") ? dialog.slice(7) : null;
   const pending = submissions.filter((p) => p.moderation === "pending");
   const close = () => {
     setDialog(null);
@@ -63,9 +92,9 @@ function CompanyDetail({ data, reload }) {
   };
 
   const changeStatus = async (reason) => {
-    const ok = await setStatus.run(c.id, { status: nextStatus, reason });
+    const ok = await setStatus.run(c.id, { status: change, reason });
     if (ok) {
-      toast(nextStatus === "suspended" ? `${c.name} suspended. Its administrators have lost access.` : `${c.name} is now active.`);
+      toast(STATUS_CHANGES[change].done(c));
       reload();
       refreshBadges();
     }
@@ -151,12 +180,19 @@ function CompanyDetail({ data, reload }) {
           <p className="mt-2 text-[15px] text-body">{c.id} · Company governance and platform standing</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-3">
+          {/* Verify the CAC registration before deciding */}
+          {c.status === "under_review" && <CacCheckButton rcNumber={c.rcNumber} />}
           <Button icon={Pencil} onClick={() => setDialog("edit")}>Edit company</Button>
-          {nextStatus === "suspended" ? (
-            <Button variant="danger" icon={Ban} onClick={() => setDialog("status")}>Suspend company</Button>
-          ) : (
-            <Button variant="primary" icon={CircleCheck} onClick={() => setDialog("status")}>{suspended ? "Reactivate company" : "Approve company"}</Button>
-          )}
+          {statusButtons.map((to) => (
+            <Button
+              key={to}
+              variant={STATUS_CHANGES[to].variant}
+              icon={to === "active" ? CircleCheck : to === "rejected" ? CircleX : Ban}
+              onClick={() => setDialog(`status:${to}`)}
+            >
+              {STATUS_CHANGES[to].label(c)}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -188,7 +224,15 @@ function CompanyDetail({ data, reload }) {
               <DetailList
                 items={[
                   { label: "Legal company name", value: c.legalName },
-                  { label: "Registration number", value: c.rcNumber },
+                  {
+                    label: "Registration number",
+                    value: c.rcNumber ? (
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {c.rcNumber}
+                        <CacCheckButton rcNumber={c.rcNumber} compact />
+                      </span>
+                    ) : null,
+                  },
                   { label: "Company email", value: c.email },
                   { label: "Contact number", value: c.phone },
                   { label: "Registered address", value: c.address, wide: true },
@@ -272,16 +316,12 @@ function CompanyDetail({ data, reload }) {
       <CompanyFormModal open={dialog === "edit"} onClose={close} company={c} onSubmit={saveDetails} busy={update.busy} error={update.error} />
       <InviteAdminModal open={dialog === "invite"} onClose={close} company={c} onInvite={sendInvite} busy={invite.busy} error={invite.error} />
       <ReasonDialog
-        open={dialog === "status"}
+        open={Boolean(change)}
         onClose={close}
-        title={nextStatus === "suspended" ? `Suspend ${c.name}?` : `${suspended ? "Reactivate" : "Approve"} ${c.name}?`}
-        description={
-          nextStatus === "suspended"
-            ? "Its administrators lose access and new submissions are blocked. Published properties stay as they are."
-            : "The company returns to active standing and can submit properties for approval again."
-        }
-        confirmLabel={nextStatus === "suspended" ? "Suspend company" : suspended ? "Reactivate company" : "Approve company"}
-        variant={nextStatus === "suspended" ? "danger" : "primary"}
+        title={change ? STATUS_CHANGES[change].title(c) : ""}
+        description={change ? STATUS_CHANGES[change].description : ""}
+        confirmLabel={change ? STATUS_CHANGES[change].label(c) : ""}
+        variant={change ? STATUS_CHANGES[change].variant : "primary"}
         onConfirm={changeStatus}
         busy={setStatus.busy}
         error={setStatus.error}

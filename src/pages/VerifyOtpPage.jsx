@@ -10,7 +10,7 @@ import { debugCodeOf, maskEmail } from "../utils/apiError";
 import useAuth from "../context/useAuth";
 
 const CODE_LENGTH = 6;
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = 300;
 
 const emptyCode = () => Array(CODE_LENGTH).fill("");
 const formatTime = (s) =>

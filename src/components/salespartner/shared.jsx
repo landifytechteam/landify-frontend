@@ -12,9 +12,10 @@ const initialsOf = (name = "") =>
     .map((part) => part[0].toUpperCase())
     .join("");
 
-/** Round initials badge. TODO: show the photo once the backend stores one (no field yet). */
-export function Avatar({ name, size = "md" }) {
+/** Round profile picture, or initials when there's no photo. */
+export function Avatar({ name, size = "md", src }) {
   const sizes = { sm: "h-8 w-8 text-[11px]", md: "h-10 w-10 text-xs", lg: "h-14 w-14 text-base" };
+  if (src) return <img src={src} alt="" className={`shrink-0 rounded-full object-cover ${sizes[size]}`} />;
   return (
     <span className={`flex shrink-0 items-center justify-center rounded-full bg-brand-50 font-semibold text-brand-700 ${sizes[size]}`} aria-hidden>
       {initialsOf(name) || "?"}

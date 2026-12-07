@@ -9,6 +9,8 @@ import { Modal } from "../../components/dashboard/Modal";
 import { useToast } from "../../components/dashboard/useToast";
 import { downloadCsv } from "../../utils/csv";
 import { fullDate, fullDateTime } from "../../utils/format";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 const PAGE_SIZE = 10;
 const statusLabel = Object.fromEntries(LEAD_STATUSES.map((s) => [s.value, s.label]));
@@ -202,7 +204,7 @@ function AddLeadModal({ open, onClose, onCreated }) {
 
 function AddLeadForm({ onClose, onCreated }) {
   const create = useAction(leadsApi.createLead);
-  const [values, setValues] = useState({ fullName: "", email: "", phone: "", status: "NEW" });
+  const [values, setValues, draft] = useDraft("leads:add", { fullName: "", email: "", phone: "", status: "NEW" });
   const [touched, setTouched] = useState(false);
   const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e?.target ? e.target.value : e }));
 
@@ -224,6 +226,7 @@ function AddLeadForm({ onClose, onCreated }) {
       status: values.status,
     });
     if (lead) {
+      draft.clear();
       onCreated({ ...lead, fullName: values.fullName.trim() });
       onClose();
     }
@@ -231,6 +234,7 @@ function AddLeadForm({ onClose, onCreated }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
+      <DraftNotice draft={draft} />
       <Field label="Full name" value={values.fullName} onChange={set("fullName")} error={show("fullName")} />
       <Field label="Email address" type="email" value={values.email} onChange={set("email")} error={show("email")} />
       <Field label="Phone number" type="tel" value={values.phone} onChange={set("phone")} placeholder="+234 801 234 5678" error={show("contact")} />

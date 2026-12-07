@@ -51,20 +51,26 @@ export function useRequest(fn, params) {
  *
  *   const approve = useAction(superAdminApi.approveSubmission);
  *   const result = await approve.run(id, body);   // resolves to the result, or null on error
- *   approve.busy, approve.error
+ *   approve.busy, approve.error, approve.lastError()  (use lastError() right after a failed run)
  */
 export function useAction(fn) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // `error` (state) only updates on the next render. Right after `await run()`
+  // fails, read the message with lastError() instead (e.g. for a toast).
+  const lastErrorRef = useRef(null);
 
   const run = useCallback(
     async (...args) => {
       setBusy(true);
       setError(null);
+      lastErrorRef.current = null;
       try {
         return (await track(fn(...args))) ?? true;
       } catch (err) {
-        setError(getErrorMessage(err, "Something went wrong. Please try again."));
+        const message = getErrorMessage(err, "Something went wrong. Please try again.");
+        lastErrorRef.current = message;
+        setError(message);
         return null;
       } finally {
         setBusy(false);
@@ -73,7 +79,7 @@ export function useAction(fn) {
     [fn],
   );
 
-  return { run, busy, error, clearError: () => setError(null) };
+  return { run, busy, error, lastError: () => lastErrorRef.current, clearError: () => setError(null) };
 }
 
 /** Wait until the user stops typing before using a value (e.g. a search box). */

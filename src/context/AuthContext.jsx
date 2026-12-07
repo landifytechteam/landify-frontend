@@ -4,6 +4,7 @@ import api, { refreshAccessToken, setAccessToken, setOnSessionExpired } from "..
 import { userFromToken } from "../utils/jwt";
 import { getErrorMessage } from "../utils/apiError";
 import { PageLoader } from "../components/ui/PageLoader";
+import { clearDrafts, draftOwner } from "../utils/drafts";
 
 const AuthContext = createContext(null);
 
@@ -140,6 +141,9 @@ export const AuthProvider = ({ children }) => {
       // the current page as "return here after login" (it used to, so logging
       // out from Settings and back in landed on Settings, even for another user).
       setLoggedOutOnPurpose(true);
+      // A deliberate logout forgets this person's unsent form drafts (shared
+      // computers). An expired session keeps them, so work survives a re-login.
+      clearDrafts(draftOwner(user));
       endSession();
       navigate("/login", { replace: true });
       setBusyMessage(null);

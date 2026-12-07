@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Modal } from "../dashboard/Modal";
 import { Button, FormError } from "../dashboard/ui";
 import { Field } from "../dashboard/controls";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 /**
  * Invite a company administrator for one fixed company (used on the company page).
@@ -15,14 +17,16 @@ export function InviteAdminModal({ open, onClose, company, validityDays = 7, ...
       title="Invite administrator"
       description={`They'll manage ${company?.name} only. The invitation expires after ${validityDays} days.`}
     >
-      <InviteForm onClose={onClose} company={company} {...formProps} />
+      <InviteForm key={company?.id} onClose={onClose} company={company} {...formProps} />
     </Modal>
   );
 }
 
-function InviteForm({ onClose, onInvite, busy, error }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+function InviteForm({ onClose, company, onInvite, busy, error }) {
+  const [form, setForm, draft] = useDraft(`superadmin:invite-admin:${company?.id}`, { name: "", email: "" });
+  const { name, email } = form;
+  const setName = (v) => setForm((f) => ({ ...f, name: v }));
+  const setEmail = (v) => setForm((f) => ({ ...f, email: v }));
   const [touched, setTouched] = useState(false);
 
   const emailError = !/^\S+@\S+\.\S+$/.test(email)
@@ -33,11 +37,15 @@ function InviteForm({ onClose, onInvite, busy, error }) {
     e.preventDefault();
     setTouched(true);
     if (emailError) return;
-    if (await onInvite({ name, email: email.trim() })) onClose();
+    if (await onInvite({ name, email: email.trim() })) {
+      draft.clear();
+      onClose();
+    }
   };
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
+      <DraftNotice draft={draft} />
       <Field
         label="Full name (optional)"
         value={name}

@@ -9,7 +9,10 @@ import { AccountTypePicker } from "../components/auth/AccountTypePicker";
 import { GoogleSignInButton } from "../components/auth/GoogleSignInButton";
 import { accountTypes, authRoutes, getRole, homeForRole, PASSWORD_HINT } from "../data/auth";
 import { validateSignup } from "../utils/validation";
+import { NIGERIAN_STATES } from "../data/nigeria";
 import useAuth from "../context/useAuth";
+import { useDraft } from "../context/useDraft";
+import { DraftNotice } from "../components/ui/DraftNotice";
 
 const COMPANY = "Company Admin";
 const GOOGLE_ENABLED = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
@@ -45,15 +48,17 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const [form, setForm] = useState(() => ({
+  // Passwords are never kept in the draft
+  const [form, setForm, draft] = useDraft("signup", () => ({
     accountType: initialRole(searchParams.get("role")),
     fullName: "",
     email: "",
     phone: "",
+    state: "", // state of residence (Architecture p.7); country is sent as "Nigeria"
     password: "",
     confirmPassword: "",
     agree: false,
-  }));
+  }), { omit: ["password", "confirmPassword"] });
   const [fieldErrors, setFieldErrors] = useState({});
 
   const isCompany = form.accountType === COMPANY;
@@ -94,6 +99,7 @@ export default function SignupPage() {
 
     const data = await register(payload);
     if (!data) return; // `error` is shown above the button
+    draft.clear();
 
     navigate(authRoutes.otp, {
       state: { email: payload.email, purpose: "signup", debugOtp: data.debugOtp },
@@ -114,6 +120,7 @@ export default function SignupPage() {
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
         {/* Account type first, so the fields below match who is signing up */}
+        <DraftNotice draft={draft} />
         <AccountTypePicker value={form.accountType} onChange={handleAccountType} error={fieldErrors.accountType} />
 
         <TextField
@@ -151,6 +158,23 @@ export default function SignupPage() {
           value={form.phone}
           onChange={handleChange}
         />
+
+        {/* Everyone gives country + state of residence at sign-up (Architecture p.7) */}
+        <div>
+          <label htmlFor="state" className="mb-1.5 block text-sm font-medium text-ink">State of residence<span className="text-brand-600"> *</span></label>
+          <select
+            id="state"
+            name="state"
+            value={form.state}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.state)}
+            className={`h-13 w-full rounded-md border bg-white px-4 text-[15px] text-ink outline-none focus:border-brand-600 ${fieldErrors.state ? "border-red-500" : "border-line"}`}
+          >
+            <option value="">Choose your state</option>
+            {NIGERIAN_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <FieldError>{fieldErrors.state}</FieldError>
+        </div>
 
         <div>
           <div className="grid gap-4 sm:grid-cols-2">

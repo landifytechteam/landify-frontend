@@ -7,6 +7,7 @@ import { Button, FormError, Notice, PageHeader, Panel } from "../../components/d
 import { Field } from "../../components/dashboard/controls";
 import { useToast } from "../../components/dashboard/useToast";
 import useAuth from "../../context/useAuth";
+import { useDraft } from "../../context/useDraft";
 
 const strongEnough = (p) => p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
 
@@ -31,7 +32,8 @@ function CredentialsForm({ currentEmail }) {
   const { logout } = useAuth();
   const save = useAction(superAdminApi.updateCredentials);
   const empty = { newEmail: "", newPassword: "", confirmPassword: "", currentPassword: "" };
-  const [values, setValues] = useState(empty);
+  // Only the new email is kept as a draft; passwords never are
+  const [values, setValues] = useDraft("superadmin:credentials", empty, { omit: ["newPassword", "confirmPassword", "currentPassword"] });
   const [touched, setTouched] = useState(false);
 
   const set = (key) => (e) => {

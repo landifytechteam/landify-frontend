@@ -5,6 +5,12 @@
 export function getErrorMessage(err, fallback = "Something went wrong. Please try again.") {
   const message = err?.response?.data?.message;
   if (Array.isArray(message)) return message.join(" ");
+  // A missing backend route: name it, so testers can report exactly what to build.
+  // e.g. "Not on the server yet: GET /company/overview"
+  const missingRoute = err?.response?.status === 404 && /route not found/i.test(message ?? "");
+  if (missingRoute && err.config?.url) {
+    return `Not on the server yet: ${String(err.config.method ?? "get").toUpperCase()} ${err.config.url.split("?")[0]}`;
+  }
   return message || fallback;
 }
 

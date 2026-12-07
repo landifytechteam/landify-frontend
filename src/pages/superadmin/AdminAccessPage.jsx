@@ -9,6 +9,8 @@ import { DataTable, Pagination, Stacked } from "../../components/dashboard/DataT
 import { useToast } from "../../components/dashboard/useToast";
 import { downloadCsv } from "../../utils/csv";
 import { dayMonth, fullDate, fullDateTime, timeWAT, yearOf } from "../../utils/format";
+import { useDraft } from "../../context/useDraft";
+import { DraftNotice } from "../../components/ui/DraftNotice";
 
 const ACCESS_OPTIONS = [
   { value: "active", label: "Active" },
@@ -163,8 +165,10 @@ export default function AdminAccessPage() {
 function InviteForm({ companies, onInvited }) {
   const toast = useToast();
   const invite = useAction(superAdminApi.inviteAdmin);
-  const [email, setEmail] = useState("");
-  const [companyId, setCompanyId] = useState("");
+  const [inviteForm, setInvite, draft] = useDraft("superadmin:invite-admin", { email: "", companyId: "" });
+  const { email, companyId } = inviteForm;
+  const setEmail = (v) => setInvite((f) => ({ ...f, email: v }));
+  const setCompanyId = (v) => setInvite((f) => ({ ...f, companyId: v }));
   const [touched, setTouched] = useState(false);
 
   const errors = {
@@ -178,8 +182,7 @@ function InviteForm({ companies, onInvited }) {
     if (errors.email || errors.companyId) return;
     if (await invite.run({ email: email.trim(), companyId })) {
       toast(`Invitation sent to ${email.trim()}`);
-      setEmail("");
-      setCompanyId("");
+      draft.discard();
       setTouched(false);
       onInvited();
     }
@@ -188,6 +191,7 @@ function InviteForm({ companies, onInvited }) {
   return (
     <Panel title="Invite a company administrator" subtitle="A secure invitation grants access to one company only.">
       <form onSubmit={submit} noValidate className="space-y-4">
+        <DraftNotice draft={draft} />
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
           <Field label="Email address" type="email" value={email} onChange={(e) => { setEmail(e.target.value); invite.clearError(); }} placeholder="name@company.com" error={touched ? errors.email || undefined : undefined} />
           <div>
@@ -210,7 +214,7 @@ function InviteForm({ companies, onInvited }) {
 function ManageAccount({ admin, onChanged, onResend, onDeleted }) {
   const toast = useToast();
   const change = useAction(superAdminApi.setAdminAccess);
-  const [reason, setReason] = useState("");
+  const [reason, setReason, reasonDraft] = useDraft(admin ? `superadmin:access-reason:${admin.id}` : null, "");
   const [touched, setTouched] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
@@ -230,7 +234,7 @@ function ManageAccount({ admin, onChanged, onResend, onDeleted }) {
       const verbs = { suspended: "suspended", revoked: "revoked", active: "restored" };
       toast(`${admin.name}'s access ${verbs[access]}`);
       onChanged(updated);
-      setReason("");
+      reasonDraft.discard();
       setTouched(false);
       setConfirmRevoke(false);
     }

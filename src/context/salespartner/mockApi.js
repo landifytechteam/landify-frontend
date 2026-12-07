@@ -162,7 +162,7 @@ export const mockApi = {
         paid: sum(all.filter((c) => c.status === "paid"), "amount"),
         paidCount: all.filter((c) => c.status === "paid").length,
         pending: sum(unpaid, "amount"),
-        processing: sum(all.filter((c) => c.status === "processing"), "amount"),
+        earned: sum(all.filter((c) => c.status === "earned"), "amount"),
         thisMonth: sum(thisMonth, "amount"),
         thisMonthSales: thisMonth.length,
       },

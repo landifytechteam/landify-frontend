@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Bell, Menu, Search, ShieldCheck } from "lucide-react";
 
 // e.g. "06 Oct 2026 · WAT", always in Lagos time whatever the viewer's clock says
@@ -47,16 +48,27 @@ export function Topbar({ nav, onMenuClick, onSearch, hasNotifications }) {
           {nav.scopeLabel}
         </span>
         <span className="hidden text-sm text-body xl:inline">{todayInLagos()}</span>
-        <button
-          type="button"
-          className="relative rounded-md p-2 text-body hover:bg-canvas hover:text-ink"
-          aria-label="Notifications"
-        >
-          <Bell className="h-5 w-5" strokeWidth={1.6} />
-          {hasNotifications && (
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold-500" aria-hidden />
-          )}
-        </button>
+        {nav.notificationsTo ? (
+          <Link
+            to={nav.notificationsTo}
+            className="relative rounded-md p-2 text-body hover:bg-canvas hover:text-ink"
+            aria-label={hasNotifications ? "Notifications (unread)" : "Notifications"}
+          >
+            <Bell className="h-5 w-5" strokeWidth={1.6} />
+            {hasNotifications && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold-500" aria-hidden />}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="relative rounded-md p-2 text-body hover:bg-canvas hover:text-ink"
+            aria-label="Notifications"
+          >
+            <Bell className="h-5 w-5" strokeWidth={1.6} />
+            {hasNotifications && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold-500" aria-hidden />
+            )}
+          </button>
+        )}
         <span className="hidden h-7 w-px bg-line sm:block" aria-hidden />
         <span className="hidden items-center gap-2 text-sm font-semibold text-ink sm:flex">
           <ShieldCheck className="h-5 w-5 text-brand-600" strokeWidth={1.6} aria-hidden />

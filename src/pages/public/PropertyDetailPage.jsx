@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Building2, MapPin, ShieldCheck } from "lucide-react";
 import { ImageGallery } from "../../components/superadmin/ImageGallery";
 import { InquiryForm } from "../../components/public/InquiryForm";
@@ -11,6 +11,9 @@ import { Reveal } from "../../components/ui/Reveal";
 /** /properties/:propertyId (GET /public/properties/:id) with the inquiry form. */
 export default function PropertyDetailPage() {
   const { propertyId } = useParams();
+  // A sales partner's referral link (?ref=<partnerId>) is carried into the reservation (p.15)
+  const [searchParams] = useSearchParams();
+  const ref = searchParams.get("ref");
   const { data: p, loading, error, reload } = useRequest(publicApi.getProperty, propertyId);
 
   return (
@@ -84,7 +87,16 @@ export default function PropertyDetailPage() {
                         <Building2 className="h-4 w-4" aria-hidden /> Listed by {p.companyName}
                       </p>
                     )}
-                    <div className="mt-5">
+                    {/* Reserve → Flex Plan journey (Architecture p.10). Logged-out buyers sign in first, then return here. */}
+                    <Link
+                      to={`/clients/reserve/${p.id}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`}
+                      className="mt-5 flex h-12 items-center justify-center rounded-md bg-brand-600 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+                    >
+                      Reserve a plot · {naira(Math.round(p.price * 0.25))} deposit
+                    </Link>
+                    <p className="mt-2 text-center text-xs text-body">Then pay the rest in monthly instalments.</p>
+                    <p className="mt-5 border-t border-line pt-5 text-sm font-medium text-ink">Or ask a question first</p>
+                    <div className="mt-3">
                       <InquiryForm key={p.id} property={p} />
                     </div>
                   </section>

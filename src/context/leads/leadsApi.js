@@ -1,11 +1,16 @@
 import api from "../../api/axios";
+import { isLive } from "../../api/liveModules";
+import { mockLeads } from "../admin/adminApi";
 
 // ---------------------------------------------------------------------------
 // Company leads (logged-in Company Admin; the backend scopes them to the
 // admin's company and answers 403 "Company context required" otherwise).
-//   GET  /leads
-//   POST /leads        { fullName, email, phone, status }
-//   PUT  /leads/:id    { ...changed fields }
+// ✅ All LIVE (checked 19 Nov 2026):
+//   GET    /leads
+//   POST   /leads        { fullName, email, phone, status }
+//   GET    /leads/:id
+//   PATCH  /leads/:id    { ...changed fields }   (PUT answers 404)
+//   DELETE /leads/:id
 //
 // Public inquiries (POST /public/inquiries) show up here as leads too.
 // The response fields aren't documented yet, so `toLead` accepts common names.
@@ -44,7 +49,7 @@ export function toLead(raw = {}) {
   };
 }
 
-export const leadsApi = {
+const realLeads = {
   async getLeads() {
     const res = await api.get("/leads");
     return pickList(res.data).map(toLead);
@@ -55,7 +60,10 @@ export const leadsApi = {
   },
   /** changes: e.g. { status: "CONTACTED" }. The page updates its own copy of the lead. */
   async updateLead(id, changes) {
-    const res = await api.put(`/leads/${id}`, changes);
+    const res = await api.patch(`/leads/${id}`, changes);
     return res.data;
   },
 };
+// Mock leads answer until "leads" is in VITE_LIVE_MODULES. Switch it on together
+// with "public" so storefront inquiries and the Leads page use the same data.
+export const leadsApi = isLive("leads") ? realLeads : mockLeads;

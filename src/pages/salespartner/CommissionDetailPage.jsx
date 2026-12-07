@@ -14,10 +14,10 @@ import { fullDate, naira } from "../../utils/format";
 const STEPS = [
   { title: "Payment Received", detail: "Customer made payment for the property" },
   { title: "Payment Verified", detail: "Payment confirmed by your Company Admin" },
-  { title: "Commission Processed", detail: "Commission calculated and prepared" },
+  { title: "Commission Earned", detail: "Sale confirmed; commission calculated" },
   { title: "Commission Paid", detail: "Commission transferred to your account" },
 ];
-const stepsDone = { pending: 1, processing: 3, paid: 4 };
+const stepsDone = { pending: 1, earned: 3, paid: 4, blocked: 0 };
 
 /** /salespartner/commissions/:commissionId: one commission and its payout progress. */
 export default function CommissionDetailPage() {

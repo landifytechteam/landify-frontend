@@ -1,7 +1,13 @@
-import { Routes, Route } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { PageLoader } from "./components/ui/PageLoader";
 import { TopProgressBar } from "./components/ui/TopProgressBar";
+
+/** Redirect an old link that carries a param, e.g. /clients/plots/:planId → /clients/plans/:planId */
+function RedirectParam({ to }) {
+  const params = useParams();
+  return <Navigate to={to.replace(/:(\w+)/g, (_, k) => params[k] ?? "")} replace />;
+}
 
 // page layouts
 const LazyMainLayout = lazy(() => import("./layout/MainLayout"));
@@ -62,10 +68,25 @@ const LazyAccountSecurityPage = lazy(
 
 // admin
 const LazyProtectedRoute = lazy(() => import("./components/ProtectedRoute"));
+const LazyAdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
 const LazyAdminLandingPage = lazy(
   () => import("./pages/admin/AdminLandingPage"),
 );
 const LazyLeads = lazy(() => import("./pages/company/LeadsPage"));
+const LazyAdminProjects = lazy(() => import("./pages/admin/ProjectsPage"));
+const LazyAdminProperties = lazy(() => import("./pages/admin/PropertiesPage"));
+const LazyAdminPropertyEditor = lazy(() => import("./pages/admin/PropertyEditorPage"));
+const LazyAdminClients = lazy(() => import("./pages/admin/ClientsPage"));
+const LazyAdminSubscriptions = lazy(() => import("./pages/admin/SubscriptionsPage"));
+const LazyAdminPartners = lazy(() => import("./pages/admin/PartnersPage"));
+const LazyAdminPayments = lazy(() => import("./pages/admin/PaymentsPage"));
+const LazyAdminKyc = lazy(() => import("./pages/admin/KycPage"));
+const LazyAdminDefaults = lazy(() => import("./pages/admin/DefaultCasesPage"));
+const LazyAdminFeedback = lazy(() => import("./pages/admin/FeedbackPage"));
+const LazyAdminImports = lazy(() => import("./pages/admin/ImportsPage"));
+const LazyAdminSettings = lazy(() => import("./pages/admin/CompanySettingsPage"));
+const LazyAdminAccount = lazy(() => import("./pages/admin/AdminAccountPage"));
+const LazyAdminOnboarding = lazy(() => import("./pages/admin/CompanyOnboardingPage"));
 
 // salespartner
 const LazySalesPartnerLandingPage = lazy(
@@ -76,11 +97,33 @@ const LazyPartnerPropertiesPage = lazy(() => import("./pages/salespartner/Partne
 const LazyPartnerCommissionsPage = lazy(() => import("./pages/salespartner/PartnerCommissionsPage"));
 const LazyCommissionDetailPage = lazy(() => import("./pages/salespartner/CommissionDetailPage"));
 const LazyPartnerSettingsPage = lazy(() => import("./pages/salespartner/PartnerSettingsPage"));
+const LazyPartnerCompaniesPage = lazy(() => import("./pages/salespartner/PartnerCompaniesPage"));
 
 // clients
 const LazyClientsLandingPage = lazy(
   () => import("./pages/clients/ClientsLandingPage"),
 );
+const LazyClientLayout = lazy(() => import("./pages/clients/ClientLayout"));
+const LazyClientBrowse = lazy(() => import("./pages/clients/BrowsePage"));
+const LazyClientPropertyDetails = lazy(() => import("./pages/clients/PropertyDetailsPage"));
+const LazyClientReserve = lazy(() => import("./pages/clients/ReservePage"));
+const LazyClientReservation = lazy(() => import("./pages/clients/ReservationPage"));
+const LazyClientProperties = lazy(() => import("./pages/clients/MyPropertiesPage"));
+const LazyClientOwnership = lazy(() => import("./pages/clients/OwnershipPage"));
+const LazyClientPlans = lazy(() => import("./pages/clients/FlexPlansPage"));
+const LazyClientPlanDetail = lazy(() => import("./pages/clients/FlexPlanDetailPage"));
+const LazyClientPayments = lazy(() => import("./pages/clients/ClientPaymentsPage"));
+const LazyClientPaymentStatus = lazy(() => import("./pages/clients/PaymentStatusPage"));
+const LazyClientPaymentReturn = lazy(() => import("./pages/clients/PaymentStatusPage").then((m) => ({ default: m.PaymentReturnPage })));
+const LazyClientPay = lazy(() => import("./pages/clients/PayPage"));
+const LazyClientDocuments = lazy(() => import("./pages/clients/DocumentsPage"));
+const LazyClientDocument = lazy(() => import("./pages/clients/DocumentViewPage"));
+const LazyClientNotifications = lazy(() => import("./pages/clients/NotificationsPage"));
+const LazyClientProfile = lazy(() => import("./pages/clients/ProfilePage"));
+const LazyClientPassword = lazy(() => import("./pages/clients/ProfilePage").then((m) => ({ default: m.ChangePasswordPage })));
+const LazyClientKyc = lazy(() => import("./pages/clients/ClientKycPage"));
+const LazyClientDefault = lazy(() => import("./pages/clients/DefaultCasePage"));
+const LazyClientFeedback = lazy(() => import("./pages/clients/ClientFeedbackPage"));
 
 function App() {
   return (
@@ -129,14 +172,25 @@ function App() {
           <Route
             element={<LazyProtectedRoute allowedRoles={["Company Admin"]} />}
           >
-            <Route
-              path="/admin"
-              element={
-                <LazyDashboardLayout role="admin" />
-              }
-            >
+            {/* Company Admin: screens from the Architecture Overview screen map (p.17) */}
+            <Route path="/admin" element={<LazyAdminLayout />}>
               <Route index element={<LazyAdminLandingPage />} />
+              <Route path="projects" element={<LazyAdminProjects />} />
+              <Route path="properties" element={<LazyAdminProperties />} />
+              <Route path="properties/new" element={<LazyAdminPropertyEditor />} />
+              <Route path="properties/:propertyId" element={<LazyAdminPropertyEditor />} />
+              <Route path="clients" element={<LazyAdminClients />} />
+              <Route path="subscriptions" element={<LazyAdminSubscriptions />} />
+              <Route path="partners" element={<LazyAdminPartners />} />
+              <Route path="payments" element={<LazyAdminPayments />} />
+              <Route path="kyc" element={<LazyAdminKyc />} />
+              <Route path="defaults" element={<LazyAdminDefaults />} />
               <Route path="leads" element={<LazyLeads />} />
+              <Route path="feedback" element={<LazyAdminFeedback />} />
+              <Route path="imports" element={<LazyAdminImports />} />
+              <Route path="settings" element={<LazyAdminSettings />} />
+              <Route path="account" element={<LazyAdminAccount />} />
+              <Route path="onboarding" element={<LazyAdminOnboarding />} />
               <Route path="*" element={<LazyNotFoundPage />} />
             </Route>
           </Route>
@@ -156,18 +210,39 @@ function App() {
               <Route path="properties/:propertyId" element={<LazyPropertyDetailPage />} />
               <Route path="commissions" element={<LazyPartnerCommissionsPage />} />
               <Route path="commissions/:commissionId" element={<LazyCommissionDetailPage />} />
+              <Route path="companies" element={<LazyPartnerCompaniesPage />} />
               <Route path="settings" element={<LazyPartnerSettingsPage />} />
               <Route path="*" element={<LazyNotFoundPage />} />
             </Route>
           </Route>
           <Route element={<LazyProtectedRoute allowedRoles={["Client"]} />}>
-            <Route
-              path="/clients"
-              element={
-                <LazyDashboardLayout role="client" />
-              }
-            >
+            <Route path="/clients" element={<LazyClientLayout />}>
               <Route index element={<LazyClientsLandingPage />} />
+              <Route path="browse" element={<LazyClientBrowse />} />
+              <Route path="browse/:propertyId" element={<LazyClientPropertyDetails />} />
+              <Route path="reserve/:propertyId" element={<LazyClientReserve />} />
+              <Route path="reservations/:reservationId" element={<LazyClientReservation />} />
+              <Route path="properties" element={<LazyClientProperties />} />
+              <Route path="properties/:planId" element={<LazyClientOwnership />} />
+              <Route path="plans" element={<LazyClientPlans />} />
+              <Route path="plans/:planId" element={<LazyClientPlanDetail />} />
+              <Route path="payments" element={<LazyClientPayments />} />
+              <Route path="payments/return" element={<LazyClientPaymentReturn />} />
+              <Route path="payments/:paymentId" element={<LazyClientPaymentStatus />} />
+              <Route path="pay/:instalmentId" element={<LazyClientPay />} />
+              <Route path="documents" element={<LazyClientDocuments />} />
+              <Route path="documents/:documentId" element={<LazyClientDocument />} />
+              <Route path="notifications" element={<LazyClientNotifications />} />
+              <Route path="profile" element={<LazyClientProfile />} />
+              <Route path="profile/password" element={<LazyClientPassword />} />
+              {/* Kept out of the menu (Nov 2026 designs): reached from Profile, the help card and notices */}
+              <Route path="kyc" element={<LazyClientKyc />} />
+              <Route path="feedback" element={<LazyClientFeedback />} />
+              <Route path="default/:caseId" element={<LazyClientDefault />} />
+              {/* Old links */}
+              <Route path="plots" element={<Navigate to="/clients/properties" replace />} />
+              <Route path="plots/:planId" element={<RedirectParam to="/clients/plans/:planId" />} />
+              <Route path="account" element={<Navigate to="/clients/profile" replace />} />
               <Route path="*" element={<LazyNotFoundPage />} />
             </Route>
           </Route>

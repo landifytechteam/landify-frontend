@@ -9,7 +9,7 @@ import { Reveal } from "../../components/ui/Reveal";
 
 /**
  * /properties: every available property on the platform (GET /public/properties).
- * Filters live in the URL (?city=Lekki&propertyType=Residential), so results can be shared.
+ * Filters live in the URL (?city=Lekki&propertyType=Land), so results can be shared.
  * Also used at /salespartner/properties, so links below are relative to the current URL.
  */
 export default function PublicPropertiesPage() {

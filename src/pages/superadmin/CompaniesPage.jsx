@@ -14,9 +14,9 @@ import { fullDate, fullDateTime } from "../../utils/format";
 const STATUS_OPTIONS = [
   { value: "active", label: "Active" },
   { value: "under_review", label: "Under review" },
-  { value: "suspended", label: "Suspended" },
+  { value: "suspended", label: "Rejected or suspended" },
 ];
-const scopeLabel = { "": "All companies", active: "Active companies", under_review: "Companies under review", suspended: "Suspended companies" };
+const scopeLabel = { "": "All companies", active: "Active companies", under_review: "Companies under review", suspended: "Rejected or suspended companies" };
 
 export default function CompaniesPage() {
   const navigate = useNavigate();
@@ -93,7 +93,7 @@ export default function CompaniesPage() {
         <StatCard label="Registered companies" value={s?.total} detail={s && `${s.totalProperties} properties across the platform`} active={status === ""} onClick={() => list.setFilter("status", "")} />
         <StatCard label="Active" value={s?.active} detail="Eligible to submit properties" active={status === "active"} onClick={() => filterBy("active")} />
         <StatCard label="Under review" value={s?.underReview} detail={s && (s.underReviewNames.length ? `${s.underReviewNames.join(", ")} · Verification in progress` : "Nothing waiting")} active={status === "under_review"} onClick={() => filterBy("under_review")} />
-        <StatCard label="Suspended" value={s?.suspended} detail={s && (s.suspendedNames.length ? `${s.suspendedNames.join(", ")} · Access restricted` : "No restrictions")} active={status === "suspended"} onClick={() => filterBy("suspended")} />
+        <StatCard label="Rejected or suspended" value={s?.suspended} detail={s && (s.suspendedNames.length ? `${s.suspendedNames.join(", ")} · Access restricted` : "No restrictions")} active={status === "suspended"} onClick={() => filterBy("suspended")} />
       </StatGrid>
 
       {error && !data ? (

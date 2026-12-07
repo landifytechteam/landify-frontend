@@ -82,7 +82,7 @@ export default function PartnerCommissionsPage() {
           <p className="mt-3 text-xs text-brand-600">{plural(s.paidCount, "payment")} received</p>
         </PartnerStat>
         <PartnerStat label="Pending Commission" value={naira(s.pending)} icon={Hourglass} highlight>
-          <p className="mt-3 text-xs text-brand-600">{s.processing ? `Includes ${naira(s.processing)} processing` : "Waiting for client payments"}</p>
+          <p className="mt-3 text-xs text-brand-600">{s.earned ? `Includes ${naira(s.earned)} earned, awaiting payout` : "Waiting for client payments"}</p>
         </PartnerStat>
         <PartnerStat label="This Month" value={naira(s.thisMonth)} icon={CalendarDays}>
           <p className="mt-3 text-xs text-brand-600">
@@ -101,7 +101,7 @@ export default function PartnerCommissionsPage() {
         action={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-1.5 text-xs text-body"><span className="h-2 w-2 rounded-full bg-brand-600" aria-hidden />Paid</span>
-            <span className="flex items-center gap-1.5 text-xs text-body"><span className="h-2 w-2 rounded-full bg-gold-500" aria-hidden />Pending / processing</span>
+            <span className="flex items-center gap-1.5 text-xs text-body"><span className="h-2 w-2 rounded-full bg-gold-500" aria-hidden />Pending / earned</span>
             <Select value={months} onChange={setMonths} options={CHART_RANGES} className="w-40 shrink-0" />
           </div>
         }

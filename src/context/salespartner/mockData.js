@@ -91,7 +91,7 @@ export const commissions = [
   commission(6, 1, PROPS.green, 700000, "pending", 2),
   commission(5, 2, PROPS.palm, 500000, "paid", 5),
   commission(4, 3, PROPS.hill, 600000, "paid", 40),
-  commission(3, 4, PROPS.dominion, 100000, "processing", 74),
+  commission(3, 4, PROPS.dominion, 100000, "earned", 74),
   commission(2, 5, PROPS.green, 1700000, "paid", 120),
   commission(1, 6, PROPS.kings, 600000, "pending", 150),
 ];
@@ -103,7 +103,7 @@ export const topProperty = {
   location: "Lekki, Lagos",
   price: 2500000,
   plotSize: 500,
-  propertyType: "Residential",
+  propertyType: "Land",
   image: "/images/properties/eden-cresent.jpg",
 };
 

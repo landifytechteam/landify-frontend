@@ -114,8 +114,8 @@ export default function PartnerPropertiesPage() {
         <LoadingState label="Loading properties…" />
       ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line bg-white px-6 py-16 text-center">
-          <p className="font-medium text-ink">{filtered ? "No properties match these filters" : "No approved properties are listed for your company yet"}</p>
-          <p className="mt-1 text-sm text-body">{filtered ? "Try a different filter." : "Once your Company Admin's listings are approved, they'll show here."}</p>
+          <p className="font-medium text-ink">{filtered ? "No properties match these filters" : "No published properties to market yet"}</p>
+          <p className="mt-1 text-sm text-body">{filtered ? "Try a different filter." : "Listings show here once Landify approves them and the company publishes them."}</p>
           {filtered && (
             <Button
               variant="ghost"

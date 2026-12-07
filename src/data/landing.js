@@ -44,8 +44,14 @@ export const routes = {
 };
 
 // Property types used by the landing search AND the /properties filter.
-// TODO: confirm the exact spellings with the backend's propertyType values.
-export const PROPERTY_TYPES = ["Residential", "Commercial", "Mixed-use", "Agricultural"];
+// The backend accepts exactly LAND | HOUSE | COMMERCIAL (Swagger, Nov 2026).
+// Pages show the friendly label; the API files convert at the boundary.
+export const PROPERTY_TYPES = ["Land", "House", "Commercial"];
+/** "Land" → "LAND" (what the backend stores). Empty stays empty. */
+export const toApiPropertyType = (label) => (label ? String(label).toUpperCase() : undefined);
+/** "LAND" → "Land" (what pages show). Unknown values pass through unchanged. */
+export const fromApiPropertyType = (value) =>
+  PROPERTY_TYPES.find((t) => t.toUpperCase() === String(value ?? "").toUpperCase()) ?? value;
 
 export const navLinks = [
   { label: "Home", href: routes.home },

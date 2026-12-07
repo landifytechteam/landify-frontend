@@ -12,6 +12,7 @@ export function validateSignup(values) {
   if (!values.fullName.trim()) errors.fullName = "Enter your full name.";
   if (!isEmail(values.email)) errors.email = "Enter a valid email address.";
   if (!isNigerianPhone(values.phone)) errors.phone = "Enter a valid Nigerian phone number.";
+  if (!values.state) errors.state = "Choose your state of residence.";
   if (!isStrongPassword(values.password)) errors.password = "Password doesn't meet the rules below.";
   if (!values.confirmPassword) errors.confirmPassword = "Repeat your password.";
   else if (values.confirmPassword !== values.password) errors.confirmPassword = "Passwords don't match.";
