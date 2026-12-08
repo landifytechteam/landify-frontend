@@ -77,6 +77,7 @@ const LazyAdminProjects = lazy(() => import("./pages/admin/ProjectsPage"));
 const LazyAdminProperties = lazy(() => import("./pages/admin/PropertiesPage"));
 const LazyAdminPropertyEditor = lazy(() => import("./pages/admin/PropertyEditorPage"));
 const LazyAdminClients = lazy(() => import("./pages/admin/ClientsPage"));
+const LazyAdminReservations = lazy(() => import("./pages/admin/ReservationsPage"));
 const LazyAdminSubscriptions = lazy(() => import("./pages/admin/SubscriptionsPage"));
 const LazyAdminPartners = lazy(() => import("./pages/admin/PartnersPage"));
 const LazyAdminPayments = lazy(() => import("./pages/admin/PaymentsPage"));
@@ -180,6 +181,7 @@ function App() {
               <Route path="properties/new" element={<LazyAdminPropertyEditor />} />
               <Route path="properties/:propertyId" element={<LazyAdminPropertyEditor />} />
               <Route path="clients" element={<LazyAdminClients />} />
+              <Route path="reservations" element={<LazyAdminReservations />} />
               <Route path="subscriptions" element={<LazyAdminSubscriptions />} />
               <Route path="partners" element={<LazyAdminPartners />} />
               <Route path="payments" element={<LazyAdminPayments />} />

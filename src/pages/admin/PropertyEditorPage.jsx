@@ -16,7 +16,8 @@ import { ListingActions } from "../../components/admin/ListingActions";
 import { LISTING_STATES } from "../../data/statuses";
 import { NIGERIAN_STATES } from "../../data/nigeria";
 import { PROPERTY_TYPES } from "../../data/landing";
-import { fullDateTime } from "../../utils/format";
+import { fullDateTime, naira } from "../../utils/format";
+import { INSTALMENT_TERMS } from "../../data/paymentOptions";
 import { useDraft } from "../../context/useDraft";
 import { DraftNotice } from "../../components/ui/DraftNotice";
 import { ImageUploader } from "../../components/admin/ImageUploader";
@@ -109,6 +110,54 @@ export default function PropertyEditorPage() {
   );
 }
 
+/**
+ * How buyers can pay for this property (agreed 7 Dec 2026): outright, and/or
+ * monthly instalments over 3, 6, 9 or 12 months after a fixed deposit per plot.
+ * Instalment buyers pay the same total as outright buyers.
+ */
+function PaymentOptionsFields({ form, setForm, errors, setErrors }) {
+  const toggleTerm = (m) => {
+    setForm((f) => ({ ...f, instalmentMonths: f.instalmentMonths.includes(m) ? f.instalmentMonths.filter((x) => x !== m) : [...f.instalmentMonths, m] }));
+    setErrors((x) => ({ ...x, paymentOptions: undefined, initialDeposit: undefined }));
+  };
+  const price = Number(form.price) || 0;
+  const deposit = Number(form.initialDeposit) || 0;
+  const longest = Math.max(0, ...form.instalmentMonths);
+  return (
+    <fieldset className="space-y-4 rounded-lg border border-line p-4">
+      <legend className="px-1 text-sm font-semibold text-ink">How buyers can pay</legend>
+      <label className="flex items-start gap-3 text-sm text-ink">
+        <input type="checkbox" checked={form.allowOutright} onChange={(e) => { setForm((f) => ({ ...f, allowOutright: e.target.checked })); setErrors((x) => ({ ...x, paymentOptions: undefined })); }} className="mt-0.5 h-4 w-4 accent-brand-600" />
+        <span>Outright purchase<span className="block text-xs text-body">The full price, paid once within 7 days of confirmation.</span></span>
+      </label>
+      <div>
+        <p className="text-sm text-ink">Instalment plans</p>
+        <p className="text-xs text-body">Choose the terms you offer. Buyers pay the deposit, then the balance monthly.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {INSTALMENT_TERMS.map((m) => (
+            <label key={m} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${form.instalmentMonths.includes(m) ? "border-brand-600 bg-brand-50 text-brand-600" : "border-line text-ink"}`}>
+              <input type="checkbox" checked={form.instalmentMonths.includes(m)} onChange={() => toggleTerm(m)} className="h-4 w-4 accent-brand-600" />
+              {m} months
+            </label>
+          ))}
+        </div>
+      </div>
+      {form.instalmentMonths.length > 0 && (
+        <Field
+          label="Initial deposit per plot (₦)"
+          type="number"
+          min="0"
+          value={form.initialDeposit}
+          onChange={(e) => { setForm((f) => ({ ...f, initialDeposit: e.target.value })); setErrors((x) => ({ ...x, initialDeposit: undefined })); }}
+          error={errors.initialDeposit}
+          hint={price > 0 && deposit > 0 && deposit < price ? `Example: one plot over ${longest} months is ${naira(deposit)} now, then about ${naira(Math.floor((price - deposit) / longest))} a month.` : "Paid within 7 days of confirmation. Must be less than the price per plot."}
+        />
+      )}
+      {errors.paymentOptions && <p className="text-xs text-red-600">{errors.paymentOptions}</p>}
+    </fieldset>
+  );
+}
+
 const list = (text) => text.split(",").map((t) => t.trim()).filter(Boolean);
 
 // The live backend doesn't store a plot count yet (its schema is title, price,
@@ -129,6 +178,9 @@ function ListingForm({ property, locked, onSaved }) {
     description: property?.description ?? "", features: (property?.features ?? []).join(", "),
     insights: property?.insights ?? "", tags: (property?.tags ?? []).join(", "),
     photos: property?.photos ?? [],
+    allowOutright: property?.paymentOptions?.allowOutright ?? true,
+    instalmentMonths: property?.paymentOptions?.instalmentMonths ?? [],
+    initialDeposit: property?.paymentOptions?.initialDeposit ?? "",
   }));
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: typeof e === "string" ? e : e.target.value }));
@@ -146,6 +198,9 @@ function ListingForm({ property, locked, onSaved }) {
     if (!form.state) next.state = "Choose the state.";
     if (!(Number(form.price) > 0)) next.price = "Enter the price per plot.";
     if (PLOTS_REQUIRED ? !(Number(form.plotsTotal) > 0) : form.plotsTotal !== "" && !(Number(form.plotsTotal) > 0)) next.plotsTotal = "How many plots are for sale?";
+    if (!form.allowOutright && !form.instalmentMonths.length) next.paymentOptions = "Allow outright payment, an instalment plan, or both.";
+    if (form.instalmentMonths.length && !(Number(form.initialDeposit) > 0)) next.initialDeposit = "Enter the deposit per plot for instalment buyers.";
+    else if (form.instalmentMonths.length && Number(form.price) > 0 && Number(form.initialDeposit) >= Number(form.price)) next.initialDeposit = "The deposit must be less than the price per plot.";
     if (form.gpsLat !== "" && Math.abs(Number(form.gpsLat)) > 90) next.gpsLat = "Latitude is between -90 and 90.";
     if (form.gpsLng !== "" && Math.abs(Number(form.gpsLng)) > 180) next.gpsLng = "Longitude is between -180 and 180.";
     setErrors(next);
@@ -158,7 +213,13 @@ function ListingForm({ property, locked, onSaved }) {
       ...form, name: form.name.trim(), city: form.city.trim(), address: form.address.trim(),
       size: num(form.size), price: Number(form.price), plotsTotal: num(form.plotsTotal),
       gpsLat: num(form.gpsLat), gpsLng: num(form.gpsLng), features: list(form.features), tags: list(form.tags),
+      paymentOptions: {
+        allowOutright: form.allowOutright,
+        instalmentMonths: [...form.instalmentMonths].sort((a, b) => a - b),
+        initialDeposit: form.instalmentMonths.length ? Number(form.initialDeposit) : null,
+      },
     };
+    delete body.allowOutright; delete body.instalmentMonths; delete body.initialDeposit;
     const saved = await save.run(body);
     if (!saved) return;
     draft.clear();
@@ -186,6 +247,7 @@ function ListingForm({ property, locked, onSaved }) {
             <Field label="Standard price per plot (₦)" type="number" min="0" value={form.price} onChange={set("price")} error={errors.price} hint="What everyone pays, unless they buy through a special offer." />
             <Field label={PLOTS_REQUIRED ? "Plots for sale" : "Plots for sale (not saved by the server yet)"} type="number" min="1" value={form.plotsTotal} onChange={set("plotsTotal")} error={errors.plotsTotal} />
           </div>
+          <PaymentOptionsFields form={form} setForm={setForm} errors={errors} setErrors={setErrors} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="GPS latitude" type="number" step="any" value={form.gpsLat} onChange={set("gpsLat")} error={errors.gpsLat} placeholder="6.4474" hint="Landify checks the location against this pin." />
             <Field label="GPS longitude" type="number" step="any" value={form.gpsLng} onChange={set("gpsLng")} error={errors.gpsLng} placeholder="3.4739" />
@@ -245,6 +307,7 @@ function Checklist({ property: p }) {
     ["GPS location added", p.gpsLat != null && p.gpsLng != null],
     ["Summary written", Boolean(p.description?.trim())],
     ["Price and plot count set", p.price > 0 && p.plotsTotal > 0],
+    ["Payment options set (outright or instalments)", Boolean(p.paymentOptions)],
     ["At least one photo or design", p.photos.length > 0],
   ];
   return (

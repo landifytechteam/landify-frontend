@@ -3,26 +3,30 @@ import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-
 import { ArrowLeft, ArrowRight, ScanFace } from "lucide-react";
 import useAuth from "../../context/useAuth";
 import { useAction, useRequest } from "../../context/hooks";
-import { clientApi, planMaths } from "../../context/client/clientApi";
+import { clientApi } from "../../context/client/clientApi";
 import { Button, ErrorState, FormError, LoadingState, Notice, PageHeader, Panel } from "../../components/dashboard/ui";
 import { Field, Select } from "../../components/dashboard/controls";
 import { SummaryRows } from "../../components/client/PlanPieces";
+import { PlotCount } from "../../components/client/ReservationPieces";
 import { StateBadge } from "../../components/ui/StateBadge";
 import { KYC_STATES } from "../../data/statuses";
+import { breakdownRows, choiceLabel, choicesFor, reservationMaths } from "../../data/paymentOptions";
 import { naira } from "../../utils/format";
 import { useDraft } from "../../context/useDraft";
 import { DraftNotice } from "../../components/ui/DraftNotice";
 
-const STEPS = ["Choose property", "Review reservation", "Confirmation"];
+const STEPS = ["Choose property", "Your details", "Company confirms"];
+const RELATIONSHIPS = ["Spouse", "Parent", "Child", "Sibling", "Relative", "Friend", "Other"].map((r) => ({ value: r, label: r }));
 
 /**
- * /clients/reserve/:propertyId?plan=<months|outright>[&ref=<partnerId>]
- * Review → Submit (POST /reservations). No money moves here: the company
- * confirms first, then the buyer signs the contract and pays the deposit
- * (see ReservationPage). Safeguards kept from the architecture:
- *  - a verified identity check is required before submitting (p.10)
- *  - the company's own subscription questions are answered here
- *  - a partner's ?ref= is sent as leadPartnerId so the sale is credited (p.15)
+ * /clients/reserve/:propertyId?plan=<outright|3|6|9|12>&plots=<n>[&ref=<partnerId>]
+ * Agreed 7 Dec 2026 (docs/reservation-workflow.html):
+ *  - identity (KYC) must be verified first; the server also refuses with 403
+ *  - the buyer picks a plot COUNT; the company assigns plot numbers when it confirms
+ *  - only fixed questions: next of kin and occupation
+ *  - no money moves and nothing is signed here. The company confirms within 48 h,
+ *    then the buyer has 7 days to pay the deposit by bank transfer.
+ *  - a sales partner is optional; a partner's ?ref= is passed on if present.
  */
 export default function ReservePage() {
   const { propertyId } = useParams();
@@ -30,16 +34,21 @@ export default function ReservePage() {
   const plan = params.get("plan");
   const ref = params.get("ref");
   const property = useRequest(clientApi.getProperty, propertyId);
-  const options = useRequest(clientApi.getReservationOptions, propertyId);
+  const kyc = useRequest(clientApi.getKycStatus);
 
+  const backTo = `/clients/browse/${propertyId}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`;
   // No plan picked yet (e.g. arriving from a partner's public link): choose one first
-  if (!plan) return <Navigate to={`/clients/browse/${propertyId}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`} replace />;
+  if (!plan) return <Navigate to={backTo} replace />;
 
-  const back = <Button icon={ArrowLeft} to={`/clients/browse/${propertyId}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`} className="h-9! text-xs!">Back to property</Button>;
+  const back = <Button icon={ArrowLeft} to={backTo} className="h-9! text-xs!">Back to property</Button>;
   if (property.error && !property.data) return <div className="space-y-4">{back}<ErrorState message={property.error} onRetry={property.reload} /></div>;
-  if (!property.data || (options.loading && !options.data)) return <LoadingState label="Preparing your reservation…" />;
+  if (!property.data || (kyc.loading && !kyc.data)) return <LoadingState label="Preparing your reservation…" />;
 
-  return <Review property={property.data} options={options} plan={plan} partnerRef={ref} />;
+  const p = property.data;
+  // The link may be stale (option removed by the company): send them back to choose again
+  if (!choicesFor(p.paymentOptions).includes(plan)) return <Navigate to={backTo} replace />;
+
+  return <Review property={p} plan={plan} initialPlots={Number(params.get("plots")) || 1} kycStatus={kyc.data?.status ?? (kyc.error ? null : "NOT_STARTED")} kycError={kyc.error} backTo={backTo} partnerRef={ref} />;
 }
 
 function Stepper({ step }) {
@@ -57,43 +66,54 @@ function Stepper({ step }) {
   );
 }
 
-function Review({ property: p, options, plan, partnerRef }) {
+function Review({ property: p, plan, initialPlots, kycStatus, kycError, backTo, partnerRef }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const submit = useAction(clientApi.requestReservation);
-  // The company's questions are kept until the request goes through. The terms box
-  // is not: agreeing has to be a fresh choice each time.
-  const [answers, setAnswers, draft] = useDraft(`client:reserve:${p.id}`, {});
-  const [answerErrors, setAnswerErrors] = useState({});
+  const max = p.plotsAvailable != null ? Number(p.plotsAvailable) : null;
+  // Details are kept until the request goes through. The terms box is not:
+  // agreeing has to be a fresh choice each time.
+  const [form, setForm, draft] = useDraft(`client:reserve:${p.id}`, () => ({
+    plots: Math.min(Math.max(1, initialPlots), max || initialPlots),
+    kinName: "", kinPhone: "", kinRelationship: "", occupation: "", notes: "",
+  }));
+  const [errors, setErrors] = useState({});
   const [agreed, setAgreed] = useState(false);
 
-  const o = options.data;
-  const terms = o?.terms;
-  const m = terms ? planMaths(p.price, terms.depositPct, plan) : null;
-  const kyc = o?.kycStatus;
-  const verified = kyc === "VERIFIED";
-  const fields = o?.form?.fields ?? [];
-  const planLabel = m?.outright ? "Outright purchase" : `${plan}-month Flex Plan`;
+  const m = reservationMaths(p.price, p.paymentOptions, plan, form.plots);
+  const verified = kycStatus === "VERIFIED";
+  const soldOut = max === 0;
+  const set = (k) => (e) => {
+    setForm((f) => ({ ...f, [k]: typeof e === "string" || typeof e === "number" ? e : e.target.value }));
+    setErrors((x) => ({ ...x, [k]: undefined }));
+  };
 
   const onSubmit = async () => {
     const next = {};
-    fields.forEach((f) => f.required && !String(answers[f.id] ?? "").trim() && (next[f.id] = "Required."));
-    setAnswerErrors(next);
+    if (!form.kinName.trim()) next.kinName = "Add your next of kin's full name.";
+    if (!/^\+?[\d\s-]{7,}$/.test(form.kinPhone.trim())) next.kinPhone = "Enter a phone number we can reach them on.";
+    if (!form.kinRelationship) next.kinRelationship = "How are they related to you?";
+    if (!form.occupation.trim()) next.occupation = "Enter your occupation.";
+    setErrors(next);
     if (Object.keys(next).length) return;
-    const res = await submit.run({
-      propertyId: p.id,
-      planType: m.outright ? "OUTRIGHT" : "FLEX",
-      termMonths: m.outright ? undefined : m.months,
-      answers,
-      leadPartnerId: partnerRef || undefined,
+    const res = await submit.run(p.id, {
+      plotsCount: form.plots,
+      paymentOption: m.outright ? "OUTRIGHT" : "INSTALMENT",
+      ...(m.outright ? {} : { durationMonths: m.months }),
+      nextOfKin: { name: form.kinName.trim(), phone: form.kinPhone.trim(), relationship: form.kinRelationship },
+      occupation: form.occupation.trim(),
+      ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+      ...(partnerRef ? { leadPartnerId: partnerRef } : {}),
     });
-    if (res) draft.clear();
-    if (res) navigate(`/clients/reservations/${res.id ?? res._id}`, { replace: true });
+    if (!res) return;
+    draft.clear();
+    // The server should return the reservation; until it does, My properties lists it
+    navigate(res.id ? `/clients/reservations/${res.id}` : "/clients/properties", { replace: true });
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Review reservation" subtitle="Check your property and payment preferences before you reserve." />
+      <PageHeader title="Review reservation" subtitle="Check your plots and payment option, then add a few details for the company." />
       <Stepper step={1} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -103,25 +123,17 @@ function Review({ property: p, options, plan, partnerRef }) {
               <img src={p.images[0]} alt="" className="h-26 w-full rounded-lg object-cover sm:w-42" />
               <div>
                 <h3 className="text-xl font-semibold text-ink">{p.name}</h3>
-                <p className="text-sm text-body">{[p.location, p.plotSize && `${p.plotSize} sqm`].filter(Boolean).join(" · ")}</p>
-                <span className="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-600">{planLabel}</span>
+                <p className="text-sm text-body">{[p.location, p.plotSize && `${p.plotSize} sqm per plot`].filter(Boolean).join(" · ")}</p>
+                <span className="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-600">{choiceLabel(plan)}</span>
               </div>
             </div>
-            {m ? (
-              <SummaryRows className="mt-2 border-b border-line pb-3" rows={m.outright ? [
-                { label: "Property price", value: naira(p.price) },
-                { label: "Paid once, after confirmation", value: naira(m.total) },
-                { label: "Plot allocation", value: "After reservation approval" },
-              ] : [
-                { label: "Property price", value: naira(p.price) },
-                { label: `Initial deposit · ${terms.depositPct}%`, value: naira(m.deposit) },
-                { label: "Balance after deposit", value: naira(m.balance) },
-                { label: "Monthly instalment", value: `${naira(m.monthly)} × ${m.months}` },
-                { label: "Plot allocation", value: "After reservation approval" },
-              ]} />
-            ) : (
-              <div className="mt-4"><Notice tone="gold" title="The price breakdown can't load yet">{options.error ?? "This company hasn't set its plan options."}</Notice></div>
-            )}
+            <div className="mt-5"><PlotCount value={form.plots} max={max} onChange={set("plots")} /></div>
+            <SummaryRows className="mt-4 border-b border-line pb-3" rows={[
+              ...breakdownRows(p.price, m),
+              { label: "Total payable", value: naira(m.total) },
+              { label: "Plot numbers", value: "Assigned by the company when it confirms" },
+            ]} />
+            <p className="mt-3 text-xs text-body">These figures are a preview. The company's confirmation shows the final amounts.</p>
             <div className="mt-5">
               <h4 className="font-semibold text-ink">Reservation in your name</h4>
               <p className="mt-3 text-ink">{user?.fullName ?? "–"}</p>
@@ -130,67 +142,64 @@ function Review({ property: p, options, plan, partnerRef }) {
             </div>
           </Panel>
 
-          {fields.length > 0 && (
-            <Panel title={`A few details for ${o.companyName ?? p.companyName ?? "the company"}`} subtitle="Their subscription form. They'll use it to prepare your offer letter.">
-              <div className="space-y-4">
-                {fields.map((f) => {
-                  const label = `${f.label}${f.required ? "" : " (optional)"}`;
-                  const onChange = (v) => {
-                    setAnswers((a) => ({ ...a, [f.id]: typeof v === "string" ? v : v.target.value }));
-                    setAnswerErrors((x) => ({ ...x, [f.id]: undefined }));
-                  };
-                  return f.type === "select" ? (
-                    <div key={f.id}>
-                      <Select label={label} value={answers[f.id] ?? ""} onChange={onChange} options={f.options} placeholder="Choose one" />
-                      {answerErrors[f.id] && <p className="mt-1.5 text-xs text-red-600">{answerErrors[f.id]}</p>}
-                    </div>
-                  ) : (
-                    <Field key={f.id} label={label} type={f.type === "date" ? "date" : "text"} multiline={f.type === "textarea"} value={answers[f.id] ?? ""} onChange={onChange} error={answerErrors[f.id]} />
-                  );
-                })}
+          <Panel title={`A few details for ${p.companyName || "the company"}`} subtitle="They need these to prepare your documents.">
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Next of kin's full name" value={form.kinName} onChange={set("kinName")} error={errors.kinName} autoComplete="off" />
+                <Field label="Next of kin's phone" type="tel" value={form.kinPhone} onChange={set("kinPhone")} error={errors.kinPhone} placeholder="0803 000 0000" />
+                <div>
+                  <Select label="Relationship to you" value={form.kinRelationship} onChange={set("kinRelationship")} options={RELATIONSHIPS} placeholder="Choose one" />
+                  {errors.kinRelationship && <p className="mt-1.5 text-xs text-red-600">{errors.kinRelationship}</p>}
+                </div>
+                <Field label="Your occupation" value={form.occupation} onChange={set("occupation")} error={errors.occupation} placeholder="e.g. Accountant" />
               </div>
-            </Panel>
-          )}
+              <Field label="Note for the company (optional)" multiline value={form.notes} onChange={set("notes")} placeholder="e.g. I'd prefer plots next to each other." />
+            </div>
+          </Panel>
         </div>
 
         <Panel title="Before you reserve" className="self-start">
           <p className="text-2xl font-semibold text-brand-600">No payment due now</p>
-          <p className="mt-2 text-sm text-body">{m?.outright ? "You pay the full price" : "Your deposit is payable"} only after the reservation is confirmed.</p>
+          <p className="mt-2 text-sm text-body">You pay {m.outright ? `the full ${naira(m.total)}` : `the ${naira(m.deposit)} deposit`} only after the company confirms.</p>
           <div className="mt-5 border-t border-line pt-5">
             <h3 className="font-semibold text-ink">What happens next?</h3>
             <ol className="mt-3 space-y-3 text-sm text-body">
-              <li>1. Submit your reservation request.</li>
-              <li>2. Receive a confirmation update.</li>
-              <li>3. Sign your contract and pay your {m?.outright ? "purchase price" : "deposit to start your plan"}.</li>
+              <li>1. Your {form.plots === 1 ? "plot is" : "plots are"} held while {p.companyName || "the company"} reviews your request, for up to 48 hours.</li>
+              <li>2. Once confirmed, you have 7 days to pay {m.outright ? "the full price" : "the deposit"} by bank transfer and upload your receipt.</li>
+              <li>3. {m.outright ? "When your payment is verified, you receive your deed of assignment." : "When your deposit is verified, your plan starts and you receive your contract agreement."}</li>
             </ol>
+            <p className="mt-3 text-xs text-body">You can cancel for free any time before your payment is verified.</p>
           </div>
 
-          {o && !verified && (
+          {kycError ? (
+            <div className="mt-5"><Notice tone="gold" icon={ScanFace} title="We couldn't check your identity status">{kycError}</Notice></div>
+          ) : !verified && (
             <div className="mt-5">
-              <Notice tone="gold" icon={ScanFace} title={kyc === "PENDING" ? "Your identity check is being reviewed" : "Verify your identity first"}>
-                <span className="mb-2 flex items-center gap-2">Status: <StateBadge states={KYC_STATES} value={kyc ?? "NOT_STARTED"} /></span>
-                {kyc === "PENDING" ? "You can submit once it's verified. We'll let you know." : "Companies need this before reserving. It takes about 3 minutes and is only needed once."}
+              <Notice tone="gold" icon={ScanFace} title={kycStatus === "PENDING" ? "Your identity check is being reviewed" : "Verify your identity first"}>
+                <span className="mb-2 flex items-center gap-2">Status: <StateBadge states={KYC_STATES} value={kycStatus ?? "NOT_STARTED"} /></span>
+                {kycStatus === "PENDING" ? "You can submit once it's verified. We'll let you know." : "It takes about 3 minutes and is only needed once. It then works with every company on Landify."}
               </Notice>
-              {kyc !== "PENDING" && <Button variant="primary" to="/clients/kyc" className="mt-3 w-full">Start identity check</Button>}
+              {kycStatus !== "PENDING" && <Button variant="primary" to="/clients/kyc" className="mt-3 w-full">Start identity check</Button>}
             </div>
           )}
+          {soldOut && <div className="mt-5"><Notice tone="gold" title="Sold out">Every plot is sold or held by another buyer.</Notice></div>}
 
           <label className="mt-5 flex items-start gap-3 text-sm text-body">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
-            I agree to the reservation terms{m && !m.outright ? " and the selected Flex Plan schedule" : ""}.
+            I agree to the reservation terms, including the 7-day deadline to pay after confirmation.
           </label>
           <div className="mt-4 space-y-3">
             <DraftNotice draft={draft} />
             <FormError>{submit.error}</FormError>
-            <Button variant="primary" className="w-full" loading={submit.busy} disabled={!agreed || !m || !verified} onClick={onSubmit}>
-              Submit reservation <ArrowRight className="h-4 w-4" aria-hidden />
+            <Button variant="primary" className="w-full" loading={submit.busy} disabled={!agreed || !verified || soldOut} onClick={onSubmit}>
+              Send reservation request <ArrowRight className="h-4 w-4" aria-hidden />
             </Button>
-            <Button icon={ArrowLeft} className="w-full" to={`/clients/browse/${p.id}${partnerRef ? `?ref=${encodeURIComponent(partnerRef)}` : ""}`}>Change payment plan</Button>
+            <Button icon={ArrowLeft} className="w-full" to={backTo}>Change payment option</Button>
           </div>
-          {partnerRef && <p className="mt-3 text-xs text-brand-600">Referred by a sales partner. They'll be credited for this sale.</p>}
+          {partnerRef && <p className="mt-3 text-xs text-brand-600">You came through a sales partner's link. The company will see who referred you.</p>}
         </Panel>
       </div>
-      <p className="text-sm text-body">Your reservation does not transfer ownership. Full payment and allocation are required.</p>
+      <p className="text-sm text-body">A reservation does not transfer ownership. Full payment is required before the deed of assignment is issued.</p>
     </div>
   );
 }

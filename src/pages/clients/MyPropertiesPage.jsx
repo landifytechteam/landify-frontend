@@ -26,7 +26,7 @@ export default function MyPropertiesPage() {
     const plans = (data.plans ?? []).map((p) => ({ kind: "plan", id: p.id, state: holdingOf(p), name: p.propertyName, location: p.propertyLocation, plotRef: p.plotRef ?? p.reference, plotSize: p.plotSize, type: p.propertyType ?? "Residential plot", image: imageOf(p), price: p.totalPrice, paid: p.amountPaid ?? 0, balance: p.balance ?? 0, pct: p.progressPct ?? 0 }));
     const waiting = (data.reservations ?? [])
       .filter((r) => ["PENDING_CONFIRMATION", "CONFIRMED"].includes(r.status))
-      .map((r) => ({ kind: "reservation", id: r.id, state: r.status === "CONFIRMED" ? "RESERVED" : "PENDING_RESERVATION", name: r.property?.name, location: r.property?.location, plotRef: `Reservation ${r.reference}`, plotSize: r.property?.plotSize, type: r.property?.propertyType ?? "Residential plot", image: imageOf(r.property), price: r.plan?.total ?? r.property?.price, paid: 0, balance: null, pct: 0 }));
+      .map((r) => ({ kind: "reservation", id: r.id, state: r.status === "CONFIRMED" ? "RESERVED" : "PENDING_RESERVATION", name: r.property?.name, location: r.property?.location, plotRef: r.plotNumbers?.length ? `Plot ${r.plotNumbers.join(", ")}` : `Reservation ${r.reference}`, plotSize: r.property?.plotSize, type: r.property?.propertyType ?? "Residential plot", image: imageOf(r.property), price: r.amounts?.total ?? r.property?.price, paid: 0, balance: null, pct: 0 }));
     return [...plans, ...waiting];
   }, [data]);
 

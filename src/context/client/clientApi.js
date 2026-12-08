@@ -2,6 +2,7 @@ import api from "../../api/axios";
 import { publicApi } from "../public/publicApi";
 import { data, first, idOf, listOf, nameOf, notOnServer, num, placeOf, upper } from "../../api/shape";
 import { uploadProtectedFile } from "../../api/cloudinary";
+import { reservationMaths, toPaymentOptions } from "../../data/paymentOptions";
 
 // ---------------------------------------------------------------------------
 // EVERY Client (buyer) request lives here. ALWAYS LIVE: no mock data.
@@ -9,9 +10,9 @@ import { uploadProtectedFile } from "../../api/cloudinary";
 //    /plans/:id, /instalments/:id/payment-instructions, /instalments/:id/checkout,
 //    POST /payment-submissions, /kyc/status, POST /kyc/submissions, /client/documents,
 //    /documents/:id/download-url, /default-cases/:id[/choose], GET/POST /feedback
-// ❌ not on the server yet: notifications, payment receipts (PDF), and our
-//    reservation flow (plan options, company confirmation, contract signing).
-//    The backend's reservation is different: see the note on `requestReservation`.
+// ❌ not on the server yet: notifications, payment receipts (PDF), and most of
+//    the reservation flow agreed 7 Dec 2026 (docs/reservation-workflow.html):
+//    GET /reservations/:id, cancel, and company confirm/decline.
 // Most client responses aren't documented field by field, so the mappers below
 // accept the usual names. If something shows "–", add the backend's name here.
 //
@@ -84,19 +85,53 @@ const toPlan = (raw = {}) => {
   };
 };
 
-const RESERVATION_STATUS = { PENDING: "PENDING_CONFIRMATION", PENDING_CONFIRMATION: "PENDING_CONFIRMATION", ACTIVE: "CONFIRMED", CONFIRMED: "CONFIRMED", DECLINED: "DECLINED", REJECTED: "DECLINED", EXPIRED: "EXPIRED", CONVERTED: "CONVERTED", COMPLETED: "CONVERTED" };
-const toReservation = (raw = {}) => {
+const RESERVATION_STATUS = { PENDING: "PENDING_CONFIRMATION", PENDING_CONFIRMATION: "PENDING_CONFIRMATION", ACTIVE: "CONFIRMED", CONFIRMED: "CONFIRMED", DECLINED: "DECLINED", REJECTED: "DECLINED", EXPIRED: "EXPIRED", CANCELLED: "CANCELLED", CANCELED: "CANCELLED", CONVERTED: "CONVERTED", COMPLETED: "CONVERTED" };
+
+/**
+ * A reservation (docs/reservation-workflow.html, "A reservation, as returned").
+ * The server sends the amounts; if it doesn't, they're previewed from the
+ * property's price and payment options so the screen still reads correctly.
+ */
+export const toReservation = (raw = {}) => {
   const property = raw.propertyId && typeof raw.propertyId === "object" ? raw.propertyId : raw.property ?? {};
   const place = placeOf(property.location);
+  const status = RESERVATION_STATUS[upper(raw.status)] ?? (upper(raw.status) || "PENDING_CONFIRMATION");
+  const months = num(first(raw.durationMonths, raw.termMonths)) ?? 0;
+  const outright = upper(raw.paymentOption ?? raw.planType) === "OUTRIGHT" || !months;
+  const plotsCount = num(first(raw.plotsCount, raw.plots, raw.plotCount)) ?? 1;
+  const price = num(first(property.price, property.pricePerPlot));
+  const preview = price != null ? reservationMaths(price, toPaymentOptions(property), outright ? "outright" : String(months), plotsCount) : null;
+  const a = raw.amounts ?? raw.plan ?? {};
+  const plotNumbers = Array.isArray(raw.plotNumbers) ? raw.plotNumbers : raw.plotNumber ? [raw.plotNumber] : [];
+  const images = (property.images ?? []).map((x) => (typeof x === "string" ? x : x?.url)).filter(Boolean);
   return {
     id: idOf(raw),
     reference: raw.reference ?? (idOf(raw) ? `RSV-${String(idOf(raw)).slice(-6).toUpperCase()}` : ""),
-    status: RESERVATION_STATUS[upper(raw.status)] ?? (upper(raw.status) || "PENDING_CONFIRMATION"),
-    submittedAt: raw.createdAt ?? null,
-    depositDueBy: raw.expiresAt ?? raw.depositDueBy ?? null,
-    property: { id: idOf(property) ?? idOf(raw.propertyId), name: nameOf(property, "Property"), location: place.text, plotSize: num(property.plotSize), price: num(property.price), images: property.images ?? [] },
-    plan: raw.plan ?? { type: "FLEX", total: num(property.price) },
-    plotNumber: raw.plotNumber ?? null,
+    status,
+    submittedAt: raw.submittedAt ?? raw.createdAt ?? null,
+    respondBy: raw.respondBy ?? (status === "PENDING_CONFIRMATION" ? raw.expiresAt ?? null : null),
+    confirmedAt: raw.confirmedAt ?? null,
+    depositDueBy: raw.depositDueBy ?? (status === "CONFIRMED" ? raw.expiresAt ?? null : null),
+    declineReason: raw.declineReason ?? (status === "DECLINED" ? raw.reason ?? "" : ""),
+    expiredReason: upper(raw.expiredReason) || null,
+    cancelledAt: raw.cancelledAt ?? null,
+    companyName: raw.companyName ?? nameOf(raw.companyId, ""),
+    plotsCount,
+    plotNumbers,
+    paymentOption: outright ? "OUTRIGHT" : "INSTALMENT",
+    durationMonths: outright ? 0 : months,
+    amounts: {
+      total: num(first(a.total, a.totalAmount, raw.totalAmount)) ?? preview?.total ?? null,
+      deposit: num(first(a.deposit, a.depositAmount)) ?? preview?.deposit ?? null,
+      monthly: num(first(a.monthly, a.monthlyAmount)) ?? preview?.monthly ?? null,
+      lastMonthly: num(a.lastMonthly) ?? preview?.lastMonthly ?? null,
+    },
+    planId: idOf(raw.planId),
+    depositInstalmentId: idOf(raw.depositInstalmentId),
+    nextOfKin: raw.nextOfKin ?? null,
+    occupation: raw.occupation ?? "",
+    notes: raw.notes ?? "",
+    property: { id: idOf(property) ?? idOf(raw.propertyId), name: nameOf(property, raw.propertyTitle ?? "Property"), location: place.text, plotSize: num(property.plotSize), price, propertyType: property.propertyType ?? null, images },
   };
 };
 
@@ -187,17 +222,22 @@ export const clientApi = {
   getAvailableProperties: () => publicApi.getProperties(),
   getProperty: (id) => publicApi.getProperty(id),
 
-  // ---- Reserve ----
-  // ❌ Our flow (plan options → request → company confirms → sign → pay) has no
-  // routes yet. The backend instead has:
-  //   POST /properties/:id/reservation { plotNumber, plotsCount, notes }
-  //   POST /plans { propertyId, totalAmount, durationMonths, frequency }
-  // with no company confirmation, plan options or contract step. Waiting on a
-  // product decision before switching (see docs/BACKEND_STATUS.md).
-  getReservationOptions: (propertyId) => data(api.get(`/properties/${propertyId}/reservation`)),
-  requestReservation: (body) => data(api.post("/reservations", body)),
-  getReservation: (id) => data(api.get(`/reservations/${id}`)),
-  signReservationContract: (id, body) => data(api.post(`/reservations/${id}/sign`, body)),
+  // ---- Reserve (docs/reservation-workflow.html) ----
+  // The payment options come with the property (GET /public/properties/:id → paymentOptions).
+  /**
+   * POST /properties/:id/reservation
+   *   { plotsCount, paymentOption: OUTRIGHT | INSTALMENT, durationMonths, nextOfKin { name, phone, relationship }, occupation, notes, leadPartnerId? }
+   * 403 = identity not verified, 409 = not enough plots / already reserved.
+   * The server sets every price; nothing about money is sent from here.
+   */
+  async requestReservation(propertyId, body) {
+    const res = await data(api.post(`/properties/${propertyId}/reservation`, body));
+    const raw = res?.reservation ?? res;
+    return idOf(raw) ? toReservation(raw) : { id: null, ...raw };
+  },
+  getReservation: async (id) => toReservation(await data(api.get(`/reservations/${id}`))),
+  /** Free while pending or confirmed (before the deposit is verified). */
+  cancelReservation: (id, { reason } = {}) => data(api.post(`/reservations/${id}/cancel`, reason ? { reason } : {})),
 
   // ---- Plans ----
   getPlan: async (id) => toPlan(await data(api.get(`/plans/${id}`))),
@@ -234,7 +274,8 @@ export const clientApi = {
     const raw = await data(api.get(`/instalments/${instalmentId}/payment-instructions`));
     const inst = toInstalment(raw?.instalment ?? raw);
     const plan = raw?.plan ? toPlan(raw.plan) : null;
-    const methods = raw?.methods ?? raw?.channels ?? (upper(raw?.mode) === "MANUAL" ? ["BANK_TRANSFER"] : upper(raw?.mode) === "GATEWAY" ? ["CARD"] : ["CARD", "BANK_TRANSFER"]);
+    // Bank transfer only for now (decided 7 Dec 2026): card waits for the Paystack webhook.
+    const methods = raw?.methods ?? raw?.channels ?? (upper(raw?.mode) === "GATEWAY" ? ["CARD"] : ["BANK_TRANSFER"]);
     return {
       instalment: { ...inst, id: inst.id ?? instalmentId },
       plan: {
@@ -313,12 +354,3 @@ export const clientApi = {
   submitFeedback: ({ channel, targetName, rating, body, companyId }) =>
     data(api.post("/feedback", { subject: [channel, targetName].filter(Boolean).join(": "), message: body, ...(rating ? { rating } : {}), ...(companyId ? { companyId } : {}), channel })),
 };
-
-/** Deposit, balance and instalment for a plan choice. `option` is "outright" or a month count. */
-export function planMaths(price, depositPct, option) {
-  if (option === "outright") return { outright: true, deposit: price, balance: 0, months: 0, monthly: 0, total: price };
-  const months = Number(option);
-  const deposit = Math.round((price * depositPct) / 100);
-  const balance = price - deposit;
-  return { outright: false, deposit, balance, months, monthly: months ? Math.round(balance / months) : 0, total: price };
-}

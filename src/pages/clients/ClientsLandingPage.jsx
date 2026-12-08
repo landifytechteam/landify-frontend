@@ -37,7 +37,7 @@ export default function ClientsLandingPage() {
       )}
       {(data.reservations ?? []).filter((r) => r.status === "CONFIRMED").map((r) => (
         <Notice key={r.id} icon={CheckCircle2} title={`${r.property?.name ?? "Your plot"} is reserved for you`}>
-          {r.depositDueBy ? `Sign your contract and pay by ${fullDate(r.depositDueBy)} to keep it. ` : "Sign your contract and pay to keep it. "}
+          {r.depositDueBy ? `Pay ${r.paymentOption === "OUTRIGHT" ? "the full price" : "your deposit"} by ${fullDate(r.depositDueBy)} to keep it. ` : "Pay within 7 days to keep it. "}
           <Link to={`reservations/${r.id}`} className="font-semibold text-brand-600 hover:underline">Continue</Link>
         </Notice>
       ))}

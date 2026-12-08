@@ -120,13 +120,14 @@ export const PAYMENT_MODES = list(
 export const stateOf = (states, value) =>
   states.find((s) => s.value === value) ?? { value, label: String(value ?? "–"), tone: "grey", help: "" };
 
-/** Reservation requests (client redesign, Nov 2026): the company confirms before any money moves. */
+/** Reservation requests (agreed 7 Dec 2026): the company confirms within 48 hours, then the buyer has 7 days to pay the deposit. */
 export const RESERVATION_STATES = list(
-  ["PENDING_CONFIRMATION", "Pending confirmation", "gold", "The company is reviewing your request. No payment has been taken."],
-  ["CONFIRMED", "Confirmed reservation", "green", "Reserved for you. Sign the contract and pay the deposit before the deadline."],
+  ["PENDING_CONFIRMATION", "Pending confirmation", "gold", "The company has 48 hours to confirm. Your plots are held meanwhile. No payment has been taken."],
+  ["CONFIRMED", "Confirmed", "green", "Reserved for you. Pay the deposit within 7 days to keep it."],
   ["DECLINED", "Declined", "red", "The company couldn't confirm this reservation. See the reason."],
-  ["EXPIRED", "Expired", "grey", "The deposit wasn't paid in time, so the plot was released."],
-  ["CONVERTED", "Plan started", "green", "Deposit received. This reservation is now a payment plan."],
+  ["EXPIRED", "Expired", "grey", "The time ran out, so the plots were released."],
+  ["CANCELLED", "Cancelled", "grey", "This reservation was cancelled before any payment."],
+  ["CONVERTED", "Plan started", "green", "Deposit verified. This reservation is now a payment plan."],
 );
 
 /** One payment as the client sees it (card via the gateway, or a bank transfer receipt). */

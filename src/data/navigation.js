@@ -76,6 +76,7 @@ export const navForRole = {
       { label: "Projects", to: "/admin/projects", icon: FolderKanban },
       { label: "Properties", to: "/admin/properties", icon: LandPlot, badgeKey: "listings" },
       { label: "Clients", to: "/admin/clients", icon: Users },
+      { label: "Reservations", to: "/admin/reservations", icon: CalendarRange },
       { label: "Subscriptions", to: "/admin/subscriptions", icon: ClipboardList },
       { label: "Sales partners", to: "/admin/partners", icon: Handshake, badgeKey: "partners" },
       { label: "Payment verification", to: "/admin/payments", icon: CreditCard, badgeKey: "payments" },

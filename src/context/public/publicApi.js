@@ -1,4 +1,5 @@
 import api from "../../api/axios";
+import { toPaymentOptions } from "../../data/paymentOptions";
 import { isLive } from "../../api/liveModules";
 import { isPublicListing } from "../../api/listingStage";
 import { mockPublicApi } from "./mockPublicApi";
@@ -59,6 +60,9 @@ export function toProperty(raw = {}) {
     propertyType: fromApiPropertyType(raw.propertyType ?? raw.type) ?? "Land",
     plotSize: raw.plotSize ?? raw.size ?? raw.sizeSqm ?? null,
     plotsAvailable: raw.availablePlots ?? raw.plotsAvailable ?? raw.numberOfPlots ?? raw.totalPlots ?? null,
+    totalPlots: raw.totalPlots ?? raw.plotsTotal ?? null,
+    // Outright / instalment terms / deposit per plot, set by the company (null until the backend stores them)
+    paymentOptions: toPaymentOptions(raw),
     title: raw.titleDocument ?? raw.documentType ?? raw.landTitle ?? null,
     description: raw.description ?? "",
     features: (raw.features ?? raw.amenities ?? []).map(text).filter(Boolean),

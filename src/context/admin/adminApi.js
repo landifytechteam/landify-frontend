@@ -5,6 +5,7 @@ import { listingStage } from "../../api/listingStage";
 import { userFromToken } from "../../utils/jwt";
 import { data, first, idOf, listOf, matches, nameOf, notOnServer, num, paginate, placeOf, upper } from "../../api/shape";
 import { UPLOAD_FOLDERS, uploadPublicFile } from "../../api/cloudinary";
+import { toReservation } from "../client/clientApi";
 import * as mock from "./mockApi";
 
 // ---------------------------------------------------------------------------
@@ -69,6 +70,7 @@ const toAdminProperty = (raw = {}) => {
     history: (raw.history ?? raw.approvalHistory ?? raw.moderationHistory ?? []).map((h) => ({ at: h.at ?? h.createdAt ?? h.date, action: h.action ?? h.status ?? "", by: h.by ?? nameOf(h.actor, ""), notes: h.notes ?? h.reason ?? "" })),
     rejectionReason: raw.rejectionReason ?? raw.moderationNotes ?? "",
     hasDeposit: Boolean(raw.hasDeposit),
+    paymentOptions: p.paymentOptions,
   };
 };
 
@@ -86,6 +88,8 @@ const toApiProperty = (form) => ({
   propertyType: toApiPropertyType(form.propertyType),
   plotSize: form.size,
   totalPlots: form.plotsTotal,
+  // How buyers can pay (agreed 7 Dec 2026): { allowOutright, instalmentMonths: [3|6|9|12], initialDeposit (₦ per plot) }
+  ...(form.paymentOptions ? { paymentOptions: form.paymentOptions } : {}),
   features: form.features,
   tags: form.tags,
   insights: form.insights,
@@ -153,6 +157,23 @@ const toClient = (raw = {}) => ({
   balance: num(raw.balance ?? raw.outstanding) ?? 0,
   createdAt: raw.createdAt ?? null,
 });
+
+// ---- Reservations (docs/reservation-workflow.html) ----
+const toAdminReservation = (raw = {}) => {
+  const r = toReservation(raw);
+  const client = raw.clientId && typeof raw.clientId === "object" ? raw.clientId : raw.userId && typeof raw.userId === "object" ? raw.userId : raw.client ?? {};
+  const partner = raw.partnerId && typeof raw.partnerId === "object" ? raw.partnerId : raw.partner ?? raw.leadPartnerId ?? null;
+  return {
+    ...r,
+    clientId: idOf(client) ?? idOf(raw.clientId ?? raw.userId),
+    clientName: client.fullName ?? (personName(client) || raw.clientName || "Client"),
+    clientEmail: client.email ?? raw.clientEmail ?? "",
+    clientPhone: client.phone ?? raw.clientPhone ?? "",
+    clientKyc: upper(client.kycStatus ?? raw.kycStatus) || null,
+    partnerName: partner && typeof partner === "object" ? personName(partner) || partner.fullName || null : null,
+    freePlotNumbers: Array.isArray(raw.freePlotNumbers) ? raw.freePlotNumbers : Array.isArray(raw.availablePlotNumbers) ? raw.availablePlotNumbers : [],
+  };
+};
 
 const yesNo = (v) => (typeof v === "boolean" ? v : null);
 const PARTNER_STATUS = { PENDING: "APPLIED", APPLIED: "APPLIED", INVITED: "INVITED", ACTIVE: "ACTIVE", APPROVED: "ACTIVE", SUSPENDED: "SUSPENDED" };
@@ -396,6 +417,16 @@ export const adminApi = {
       .filter((c) => !params.partnerId || (params.partnerId === "none" ? !c.assignedPartnerId : c.assignedPartnerId === params.partnerId));
     return { ...paginate(list, params), partners: partners.filter((p) => p.status === "ACTIVE").map((p) => ({ value: p.userId ?? p.id, label: p.fullName })) };
   },
+  // ---- Reservations (❌ not on the server yet; spec: docs/reservation-workflow.html) ----
+  async getReservations({ status } = {}) {
+    const list = listOf(await data(api.get(`${CA}/reservations`, { params: status ? { status } : {} }))).map(toAdminReservation);
+    return list.filter((r) => !status || r.status === status).sort((a, b) => new Date(b.submittedAt ?? 0) - new Date(a.submittedAt ?? 0));
+  },
+  getReservation: async (id) => toAdminReservation(await data(api.get(`${CA}/reservations/${id}`))),
+  /** { plotNumbers: string[] }, one per plot. The server creates the plan and the deposit instalment. */
+  confirmReservation: (id, { plotNumbers }) => data(api.post(`${CA}/reservations/${id}/confirm`, { plotNumbers })),
+  declineReservation: (id, { reason }) => data(api.post(`${CA}/reservations/${id}/decline`, { reason })),
+
   assignPartner: (id, { partnerId }) => data(api.patch(`${CA}/clients/${id}/assignment`, { partnerId: partnerId || null })),
 
   // ---- Buyer subscriptions (❌ not on the backend: its /subscriptions is the company's Landify plan) ----

@@ -2,21 +2,22 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useRequest } from "../../context/hooks";
-import { clientApi, planMaths } from "../../context/client/clientApi";
+import { clientApi } from "../../context/client/clientApi";
+import { breakdownRows, choiceLabel, choicesFor, reservationMaths } from "../../data/paymentOptions";
 import { Breadcrumbs, Button, ErrorState, LoadingState, Notice, Panel, StatusBadge } from "../../components/dashboard/ui";
 import { SummaryRows } from "../../components/client/PlanPieces";
+import { PlotCount } from "../../components/client/ReservationPieces";
 import { naira } from "../../utils/format";
 
 /**
  * /clients/browse/:propertyId[?ref=partnerId]
- * Property (✅ live: GET /public/properties/:id) + plan options
- * (❌ GET /properties/:id/reservation: deposit %, term lengths, outright allowed).
+ * Property (✅ live: GET /public/properties/:id), including the company's
+ * paymentOptions (outright, 3/6/9/12-month terms, deposit per plot) and availablePlots.
  */
 export default function PropertyDetailsPage() {
   const { propertyId } = useParams();
   const [params] = useSearchParams();
   const { data: p, error, reload } = useRequest(clientApi.getProperty, propertyId);
-  const options = useRequest(clientApi.getReservationOptions, propertyId);
   const [active, setActive] = useState(0);
 
   if (error && !p) return <div className="space-y-4"><Button icon={ArrowLeft} to="/clients/browse">Back to properties</Button><ErrorState message={error} onRetry={reload} /></div>;
@@ -80,49 +81,53 @@ export default function PropertyDetailsPage() {
 
           <Panel title="Know what you're buying">
             {p.title && <p className="text-sm font-medium text-ink">{p.title} · Deed of assignment on completion</p>}
-            <p className="mt-2 text-sm leading-6 text-body">Your offer letter and payment agreement become available after your reservation is confirmed. Ownership documents are released after full payment and allocation.</p>
+            <p className="mt-2 text-sm leading-6 text-body">Instalment buyers receive a contract agreement once the deposit is verified, and the deed of assignment after the last payment. Outright buyers receive the deed of assignment once payment is verified.</p>
           </Panel>
         </div>
 
-        <PlanPicker property={p} options={options} partnerRef={params.get("ref")} />
+        <PlanPicker property={p} partnerRef={params.get("ref")} />
       </div>
     </div>
   );
 }
 
-/** "Make it yours, your way": outright or a Flex Plan, with the breakdown and Reserve. */
-function PlanPicker({ property: p, options, partnerRef }) {
+/** "Make it yours, your way": plot count, outright or an instalment plan, with the breakdown and Reserve. */
+function PlanPicker({ property: p, partnerRef }) {
   const navigate = useNavigate();
-  const terms = options.data?.terms;
-  const choices = terms ? [...(terms.allowOutright ? ["outright"] : []), ...terms.termOptions.map(String)] : [];
+  const options = p.paymentOptions;
+  const choices = choicesFor(options);
   const [picked, setPicked] = useState(null);
+  const [plots, setPlots] = useState(1);
   const choice = picked ?? choices[choices.length - 1] ?? null;
-  const m = terms && choice ? planMaths(p.price, terms.depositPct, choice) : null;
+  const max = p.plotsAvailable != null ? Number(p.plotsAvailable) : null;
+  const soldOut = max === 0;
+  const m = choice ? reservationMaths(p.price, options, choice, plots) : null;
 
   const reserve = () => {
-    const q = new URLSearchParams({ plan: choice, ...(partnerRef ? { ref: partnerRef } : {}) });
+    const q = new URLSearchParams({ plan: choice, plots: String(plots), ...(partnerRef ? { ref: partnerRef } : {}) });
     navigate(`/clients/reserve/${p.id}?${q}`);
   };
 
   return (
-    <Panel title="Make it yours, your way." subtitle="Choose a Flex Plan" className="self-start">
-      {options.loading && !options.data ? (
-        <LoadingState label="Loading payment plans…" />
-      ) : !terms ? (
-        <Notice tone="gold" title="Payment plans can't load yet">{options.error ?? "This company hasn't set its plan options."}</Notice>
+    <Panel title="Make it yours, your way." subtitle="Choose how many plots and how you'll pay" className="self-start">
+      {soldOut ? (
+        <Notice tone="gold" title="Sold out">Every plot in {p.name} is sold or held by another buyer. Held plots come back on sale if the reservation isn't completed, so check again later.</Notice>
+      ) : !options ? (
+        <Notice tone="gold" title="Payment options aren't set yet">{p.companyName || "The company"} hasn't set how this property can be paid for. You can reserve once they do.</Notice>
       ) : (
         <>
-          <fieldset className="space-y-3">
-            <legend className="sr-only">Payment plan</legend>
+          <PlotCount value={plots} max={max} onChange={setPlots} />
+          <fieldset className="mt-5 space-y-3">
+            <legend className="mb-2 text-sm font-medium text-ink">How you'll pay</legend>
             {choices.map((c) => {
-              const x = planMaths(p.price, terms.depositPct, c);
+              const x = reservationMaths(p.price, options, c, plots);
               const selected = c === choice;
               return (
                 <label key={c} className={`flex cursor-pointer items-center gap-4 rounded-lg border px-4 py-4 transition-colors ${selected ? "border-brand-600 bg-brand-50" : "border-line hover:border-brand-600/50"}`}>
                   <input type="radio" name="plan" value={c} checked={selected} onChange={() => setPicked(c)} className="h-4 w-4 accent-brand-600" />
                   <span>
-                    <span className="block font-semibold text-ink">{x.outright ? "Outright purchase" : `${x.months}-month Flex Plan`}</span>
-                    <span className="block text-sm text-body">{x.outright ? `${naira(x.total)} once` : `${naira(x.monthly)} / month`}</span>
+                    <span className="block font-semibold text-ink">{choiceLabel(c)}</span>
+                    <span className="block text-sm text-body">{x.outright ? `${naira(x.total)} once` : `${naira(x.deposit)} deposit, then ${naira(x.monthly)} / month`}</span>
                   </span>
                 </label>
               );
@@ -131,19 +136,11 @@ function PlanPicker({ property: p, options, partnerRef }) {
 
           <div className="mt-6 border-t border-line pt-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-body">{m.outright ? "Outright breakdown" : `${m.months}-month breakdown`}</p>
-            <SummaryRows className="mt-2" rows={m.outright ? [
-              { label: "Property price", value: naira(p.price) },
-              { label: "Paid once, after confirmation", value: naira(m.total) },
-            ] : [
-              { label: "Property price", value: naira(p.price) },
-              { label: `Initial deposit · ${terms.depositPct}%`, value: naira(m.deposit) },
-              { label: "Balance after deposit", value: naira(m.balance) },
-              { label: `${m.months} monthly instalments`, value: naira(m.monthly) },
-            ]} />
+            <SummaryRows className="mt-2" rows={breakdownRows(p.price, m)} />
             <p className="mt-3 font-semibold text-brand-600">Total payable: {naira(m.total)}</p>
           </div>
-          <Button variant="primary" className="mt-5 w-full" onClick={reserve}>Reserve property <ArrowRight className="h-4 w-4" aria-hidden /></Button>
-          <p className="mt-3 text-xs text-body">No payment is taken at this step. Your reservation is subject to confirmation.</p>
+          <Button variant="primary" className="mt-5 w-full" onClick={reserve}>Reserve {plots === 1 ? "plot" : `${plots} plots`} <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+          <p className="mt-3 text-xs text-body">No payment is taken at this step. The company confirms within 48 hours, then you have 7 days to pay {m.outright ? "the full price" : "the deposit"}.</p>
         </>
       )}
     </Panel>
