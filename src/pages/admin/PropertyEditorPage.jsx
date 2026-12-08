@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Circle, FileUp, Gift, Lock, Trash2 } from "lucide-react";
 import { useAction, useRequest } from "../../context/hooks";
-import { isLive } from "../../api/liveModules";
 import { adminApi } from "../../context/admin/adminApi";
 import { useRefreshBadges } from "../../context/superadmin/useRefreshBadges";
 import { Button, ErrorState, FormError, LoadingState, Notice, Panel, StatusBadge } from "../../components/dashboard/ui";
@@ -160,11 +159,8 @@ function PaymentOptionsFields({ form, setForm, errors, setErrors }) {
 
 const list = (text) => text.split(",").map((t) => t.trim()).filter(Boolean);
 
-// The live backend doesn't store a plot count yet (its schema is title, price,
-// location, propertyType, status), so a live listing always comes back without
-// one. Requiring it would block every save, so it's optional while live.
-const PLOTS_REQUIRED = !isLive("properties");
-
+// The plot count is optional until the backend stores `totalPlots`: requiring a
+// value the server drops would block every save.
 function ListingForm({ property, locked, onSaved }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -197,7 +193,7 @@ function ListingForm({ property, locked, onSaved }) {
     if (!form.description.trim()) next.description = "Write a short summary for buyers.";
     if (!form.state) next.state = "Choose the state.";
     if (!(Number(form.price) > 0)) next.price = "Enter the price per plot.";
-    if (PLOTS_REQUIRED ? !(Number(form.plotsTotal) > 0) : form.plotsTotal !== "" && !(Number(form.plotsTotal) > 0)) next.plotsTotal = "How many plots are for sale?";
+    if (form.plotsTotal !== "" && !(Number(form.plotsTotal) > 0)) next.plotsTotal = "How many plots are for sale?";
     if (!form.allowOutright && !form.instalmentMonths.length) next.paymentOptions = "Allow outright payment, an instalment plan, or both.";
     if (form.instalmentMonths.length && !(Number(form.initialDeposit) > 0)) next.initialDeposit = "Enter the deposit per plot for instalment buyers.";
     else if (form.instalmentMonths.length && Number(form.price) > 0 && Number(form.initialDeposit) >= Number(form.price)) next.initialDeposit = "The deposit must be less than the price per plot.";
@@ -245,7 +241,7 @@ function ListingForm({ property, locked, onSaved }) {
             <Field label="Street address" value={form.address} onChange={set("address")} error={errors.address} placeholder="12 Admiralty Way, or the nearest landmark" />
             <Field label="Plot size (sqm)" type="number" min="0" value={form.size} onChange={set("size")} />
             <Field label="Standard price per plot (₦)" type="number" min="0" value={form.price} onChange={set("price")} error={errors.price} hint="What everyone pays, unless they buy through a special offer." />
-            <Field label={PLOTS_REQUIRED ? "Plots for sale" : "Plots for sale (not saved by the server yet)"} type="number" min="1" value={form.plotsTotal} onChange={set("plotsTotal")} error={errors.plotsTotal} />
+            <Field label="Plots for sale" type="number" min="1" value={form.plotsTotal} onChange={set("plotsTotal")} error={errors.plotsTotal} />
           </div>
           <PaymentOptionsFields form={form} setForm={setForm} errors={errors} setErrors={setErrors} />
           <div className="grid gap-4 sm:grid-cols-2">

@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
 import { publicApi } from "./publicApi";
-import { isLive } from "../../api/liveModules";
 
 /**
- * Landing page "Featured properties": the first 3 live listings, shaped for
- * the landing <PropertyCard />. Shows `fallback` (your demo listings) while
- * loading, or if the API has nothing / is unreachable, so the page never looks empty.
- * When "public" is live, it never falls back: you see exactly what the backend has
- * (an empty list shows the "No listings yet" message instead).
+ * Landing page "Featured properties": the first 3 published listings from the
+ * backend, shaped for the landing <PropertyCard />. No demo listings: an empty
+ * list shows the "No listings yet" message instead.
  */
-export function useFeaturedProperties(fallback, count = 3) {
+export function useFeaturedProperties(count = 3) {
   const [live, setLive] = useState(null);
 
   useEffect(() => {
@@ -23,7 +20,7 @@ export function useFeaturedProperties(fallback, count = 3) {
     };
   }, [count]);
 
-  if (!live?.length) return isLive("public") ? [] : fallback;
+  if (!live?.length) return [];
   return live.map((p) => ({
     id: p.id,
     title: p.name,

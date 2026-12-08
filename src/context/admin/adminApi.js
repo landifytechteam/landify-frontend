@@ -6,7 +6,6 @@ import { userFromToken } from "../../utils/jwt";
 import { data, first, idOf, listOf, matches, nameOf, notOnServer, num, paginate, placeOf, upper } from "../../api/shape";
 import { UPLOAD_FOLDERS, uploadPublicFile } from "../../api/cloudinary";
 import { toReservation } from "../client/clientApi";
-import * as mock from "./mockApi";
 
 // ---------------------------------------------------------------------------
 // EVERY Company Admin request lives here. Pages import `adminApi` only.
@@ -490,8 +489,6 @@ export const adminApi = {
   },
 };
 
-/** Mock-only leads, kept for leadsApi's mock mode. */
-export const mockLeads = mock.leads;
 
 /**
  * ✅ LIVE. A Company Admin who just signed up has no company yet, and every

@@ -1,14 +1,11 @@
 import api from "../../api/axios";
 import { toPaymentOptions } from "../../data/paymentOptions";
-import { isLive } from "../../api/liveModules";
 import { isPublicListing } from "../../api/listingStage";
-import { mockPublicApi } from "./mockPublicApi";
 import { fromApiPropertyType, toApiPropertyType } from "../../data/landing";
 
 // ---------------------------------------------------------------------------
-// Public storefront: no login needed. ✅ All three are LIVE (checked 19 Nov 2026),
-// but the live list is still empty, so mock listings show unless
-// VITE_LIVE_MODULES includes "public".
+// Public storefront: no login needed. ✅ All three are LIVE. Always the real
+// backend: there is no mock data in this project.
 //   GET  /public/properties?companyId&city&propertyType   (propertyType = LAND | HOUSE | COMMERCIAL)
 //   GET  /public/properties/:id
 //   POST /public/inquiries  { companyId, propertyId, fullName, email, phone, message }
@@ -76,9 +73,6 @@ export function toProperty(raw = {}) {
   };
 }
 
-// Mock marketplace until "public" is in VITE_LIVE_MODULES (the live list is empty for now)
-const LIVE = isLive("public");
-
 // MongoDB ids are 24 hex characters. The backend answers 500 (not 404) for any
 // other id, e.g. an old mock link like /properties/pr2, so stop those here.
 const isObjectId = (id) => /^[a-f\d]{24}$/i.test(String(id));
@@ -92,7 +86,6 @@ export const publicApi = {
   /** filters: { companyId?, city?, propertyType? }. Empty values are left out. */
   async getProperties(filters = {}) {
     const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
-    if (!LIVE) return (await mockPublicApi.getProperties(params)).map(toProperty);
     if (params.propertyType) params.propertyType = toApiPropertyType(params.propertyType);
     const res = await api.get("/public/properties", { params });
     // The server decides what buyers see (it must return published listings only);
@@ -101,7 +94,6 @@ export const publicApi = {
   },
 
   async getProperty(id) {
-    if (!LIVE) return toProperty(await mockPublicApi.getProperty(id));
     if (!isObjectId(id)) notFound();
     const res = await api.get(`/public/properties/${id}`);
     const raw = pickOne(res.data);
@@ -111,7 +103,6 @@ export const publicApi = {
 
   /** body: { companyId, propertyId, fullName, email, phone, message } */
   async submitInquiry(body) {
-    if (!LIVE) return mockPublicApi.submitInquiry(body);
     const res = await api.post("/public/inquiries", body);
     return res.data;
   },

@@ -1,5 +1,5 @@
 import api from "../../api/axios";
-import { checklistItems, rejectionCategories } from "./mockData";
+import { checklistItems, rejectionCategories } from "../../data/moderation";
 import { data, idOf, listOf, matches, nameOf, notOnServer, num, paginate, placeOf, upper } from "../../api/shape";
 
 // ---------------------------------------------------------------------------

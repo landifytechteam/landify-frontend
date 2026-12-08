@@ -1,6 +1,4 @@
 import api from "../../api/axios";
-import { isLive } from "../../api/liveModules";
-import { mockLeads } from "../admin/adminApi";
 
 // ---------------------------------------------------------------------------
 // Company leads (logged-in Company Admin; the backend scopes them to the
@@ -64,6 +62,4 @@ const realLeads = {
     return res.data;
   },
 };
-// Mock leads answer until "leads" is in VITE_LIVE_MODULES. Switch it on together
-// with "public" so storefront inquiries and the Leads page use the same data.
-export const leadsApi = isLive("leads") ? realLeads : mockLeads;
+export const leadsApi = realLeads;

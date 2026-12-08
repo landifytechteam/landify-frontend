@@ -2,8 +2,7 @@
  * All copy, links and listing data for the landing page.
  *
  * Items marked TODO are placeholders that could not be taken from the design.
- * When the API is ready, replace `featuredProperties` (and the search options)
- * with a fetch in src/pages/LandingPage.jsx and pass the result into the components.
+ * Featured properties come from the live backend (useFeaturedProperties).
  *
  * Each featured property must have this shape:
  * {
@@ -82,52 +81,6 @@ export const searchOptions = {
     { label: "Above ₦250m", value: "250000000-" },
   ],
 };
-
-// ---------------------------------------------------------------------------
-// Featured properties. TODO: replace with real listings from the API.
-// These are the demo listings shown in the design.
-// ---------------------------------------------------------------------------
-export const featuredProperties = [
-  {
-    id: "demo-palm-residence",
-    title: "The Palm Residence",
-    type: "Detached duplex",
-    location: "Lekki Phase 1, Lagos",
-    bedrooms: 4,
-    bathrooms: 5,
-    price: 185_000_000,
-    image: "/images/landing/property-palm-residence.jpg",
-    href: "/properties/demo-palm-residence",
-    status: "For sale",
-    isDemo: true,
-  },
-  {
-    id: "demo-asokoro-garden-villa",
-    title: "Asokoro Garden Villa",
-    type: "Detached villa",
-    location: "Asokoro, Abuja",
-    bedrooms: 5,
-    bathrooms: 6,
-    price: 320_000_000,
-    image: "/images/landing/property-asokoro-villa.jpg",
-    href: "/properties/demo-asokoro-garden-villa",
-    status: "For sale",
-    isDemo: true,
-  },
-  {
-    id: "demo-oniru-apartments",
-    title: "The Oniru Apartments",
-    type: "Apartment",
-    location: "Oniru, Victoria Island, Lagos",
-    bedrooms: 3,
-    bathrooms: 3,
-    price: 95_000_000,
-    image: "/images/landing/property-oniru-apartments.jpg",
-    href: "/properties/demo-oniru-apartments",
-    status: "For sale",
-    isDemo: true,
-  },
-];
 
 // ---------------------------------------------------------------------------
 // Images. TODO: replace the files in public/images/landing/ with full-resolution

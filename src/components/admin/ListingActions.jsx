@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Eye, FlaskConical, Send, Trash2, Undo2 } from "lucide-react";
+import { Archive, Eye, Send, Trash2, Undo2 } from "lucide-react";
 import { useAction } from "../../context/hooks";
 import { adminApi } from "../../context/admin/adminApi";
 import { Button } from "../dashboard/ui";
@@ -73,13 +73,6 @@ export function ListingActions({ property: p, onChanged, compact = false }) {
         </span>
       )}
 
-      {/* Test helper: the Super Admin's decision, only while the properties module is mocked */}
-      {state === "PENDING_APPROVAL" && adminApi.simulateReview && import.meta.env.DEV && (
-        <>
-          <Button variant="ghost" icon={FlaskConical} className={size} onClick={() => run("Test: Landify approved it.", adminApi.simulateReview, p.id, "approve")}>Test: approve</Button>
-          <Button variant="ghost" icon={FlaskConical} className={size} onClick={() => run("Test: Landify requested changes.", adminApi.simulateReview, p.id, "reject")}>Test: request changes</Button>
-        </>
-      )}
 
       <ReasonDialog
         open={archiving}

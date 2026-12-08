@@ -67,7 +67,7 @@ export default function SalesPartnerLandingPage() {
   if (dashboard.error && !dashboard.data) return <ErrorState message={dashboard.error} onRetry={dashboard.reload} />;
   if (!dashboard.data) return <LoadingState label="Loading your dashboard…" />;
 
-  // Live company properties for the "Interested in" picker (mock list while there are none)
+  // Company properties for the "Interested in" picker (falls back to the list sent with the clients)
   const propertyOptions = properties.data?.length
     ? properties.data.map((p) => ({ value: p.id, label: p.name }))
     : (clients.data?.properties ?? []);
