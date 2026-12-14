@@ -49,9 +49,9 @@ export const INSTALMENT_STATES = list(
 
 /** Plans (Flex Plan; co-ownership is Phase 2). */
 export const PLAN_STATES = list(
-  ["RESERVED", "Reserved", "gold", "Reserved; waiting for the deposit."],
-  ["ACTIVE", "Active", "green", "Payments are on track."],
-  ["OVERDUE", "Overdue", "red", "One or more instalments are overdue."],
+  ["RESERVED", "Awaiting deposit", "gold", "Plots held; waiting for the deposit to be verified."],
+  ["ACTIVE", "Active", "green", "Pay the balance in any amounts before the deadline."],
+  ["OVERDUE", "Overdue", "red", "The plan's deadline passed with a balance still to pay."],
   ["DEFAULT", "In default", "red", "The grace period ended. See your options."],
   ["COMPLETED", "Paid in full", "blue", "All paid. Title documents are being prepared."],
   ["CANCELLED", "Cancelled", "grey", "This plan was cancelled."],
@@ -120,14 +120,12 @@ export const PAYMENT_MODES = list(
 export const stateOf = (states, value) =>
   states.find((s) => s.value === value) ?? { value, label: String(value ?? "–"), tone: "grey", help: "" };
 
-/** Reservation requests (agreed 7 Dec 2026): the company confirms within 48 hours, then the buyer has 7 days to pay the deposit. */
+/** A purchase before its first payment is verified (manual payments, agreed 8 Dec 2026). */
 export const RESERVATION_STATES = list(
-  ["PENDING_CONFIRMATION", "Pending confirmation", "gold", "The company has 48 hours to confirm. Your plots are held meanwhile. No payment has been taken."],
-  ["CONFIRMED", "Confirmed", "green", "Reserved for you. Pay the deposit within 7 days to keep it."],
-  ["DECLINED", "Declined", "red", "The company couldn't confirm this reservation. See the reason."],
-  ["EXPIRED", "Expired", "grey", "The time ran out, so the plots were released."],
-  ["CANCELLED", "Cancelled", "grey", "This reservation was cancelled before any payment."],
-  ["CONVERTED", "Plan started", "green", "Deposit verified. This reservation is now a payment plan."],
+  ["AWAITING_PAYMENT", "Awaiting payment", "gold", "Your plots are held for 7 days. Transfer the amount due and upload your receipt."],
+  ["CONVERTED", "Plan started", "green", "Payment verified. This is now your payment plan."],
+  ["EXPIRED", "Expired", "grey", "The 7 days ran out without a verified payment, so the plots were released."],
+  ["CANCELLED", "Cancelled", "grey", "This purchase was cancelled before any verified payment."],
 );
 
 /** One payment as the client sees it (card via the gateway, or a bank transfer receipt). */
@@ -142,8 +140,8 @@ export const PAYMENT_STATES = list(
 
 /** What a client's property card says (My properties). Plans and reservations share one list. */
 export const HOLDING_STATES = list(
-  ["PENDING_RESERVATION", "Pending reservation", "gold", "Waiting for the company to confirm. No payment is due yet."],
-  ["RESERVED", "Reserved", "gold", "Confirmed. Pay the deposit to start your plan."],
+  ["PENDING_RESERVATION", "Awaiting payment", "gold", "Plots held for 7 days. Pay and upload your receipt."],
+  ["RESERVED", "Payment in review", "gold", "Your receipt is with the company for verification."],
   ["ACTIVE", "Active Flex Plan", "green", "On the journey to ownership."],
   ["OVERDUE", "Overdue", "red", "A payment is overdue. Pay now to stay on track."],
   ["DEFAULT", "In default", "red", "The grace period ended. See your options."],

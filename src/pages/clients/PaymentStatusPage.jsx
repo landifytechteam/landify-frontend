@@ -58,7 +58,7 @@ export default function PaymentStatusPage() {
             {t.question || t.reason || (t.status === "FAILED" ? "The payment didn't go through. No money was applied to your balance." : "See Payments for details.")}
           </Notice>
           {rows}
-          {t.instalmentId && <Button variant="primary" to={`/clients/pay/${t.instalmentId}`}>{needsInfo ? "Reply with a new receipt" : "Try again"}</Button>}
+          {t.planId && <Button variant="primary" to={`/clients/plans/${t.planId}/pay`}>{needsInfo ? "Reply with a new receipt" : "Try again"}</Button>}
         </section>
       </div>
     );

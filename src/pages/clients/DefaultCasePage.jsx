@@ -46,7 +46,7 @@ export default function DefaultCasePage() {
           <Notice tone="gold" icon={AlertTriangle} title={`Pay by ${fullDate(d.windowEndsAt)} to keep your plot`}>
             You've paid {naira(d.plan.amountPaid)} of {naira(d.plan.totalPrice)}. Paying the overdue amount before the window closes brings your plan back to active.
           </Notice>
-          {overdue && <Button variant="primary" to={`/clients/pay/${overdue.id}`}>Pay {naira(overdue.amountDue - overdue.amountPaid)} now</Button>}
+          {overdue && <Button variant="primary" to={`/clients/plans/${overdue.planId}/pay`}>Pay {naira(overdue.amountDue - overdue.amountPaid)} now</Button>}
 
           <Panel title="Or choose what happens next" subtitle="If you can't continue, pick one option. Nothing happens until you confirm.">
             <div className="space-y-3" role="radiogroup" aria-label="Default options">

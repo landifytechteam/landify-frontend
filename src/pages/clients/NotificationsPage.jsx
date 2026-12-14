@@ -12,7 +12,7 @@ const Naira = () => <span className="text-lg font-semibold leading-none" aria-hi
 
 // type → eyebrow, icon, button, and where the button goes (link = { kind, id } from the backend)
 const TYPES = {
-  PAYMENT_REMINDER: { label: "Payment reminder", icon: Naira, action: "Make payment", to: (l) => `/clients/pay/${l.id}` },
+  PAYMENT_REMINDER: { label: "Payment reminder", icon: Naira, action: "Make payment", to: (l) => `/clients/plans/${l.id}/pay` },
   PAYMENT_RECEIVED: { label: "Payment received", icon: Naira, action: "View receipt", to: (l) => `/clients/payments/${l.id}` },
   PAYMENT_ISSUE: { label: "Payment update", icon: AlertTriangle, action: "View payment", to: (l) => `/clients/payments/${l.id}` },
   RESERVATION_UPDATE: { label: "Reservation update", icon: House, action: "View reservation", to: (l) => `/clients/reservations/${l.id}` },

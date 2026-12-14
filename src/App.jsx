@@ -231,7 +231,9 @@ function App() {
               <Route path="payments" element={<LazyClientPayments />} />
               <Route path="payments/return" element={<LazyClientPaymentReturn />} />
               <Route path="payments/:paymentId" element={<LazyClientPaymentStatus />} />
-              <Route path="pay/:instalmentId" element={<LazyClientPay />} />
+              <Route path="plans/:planId/pay" element={<LazyClientPay />} />
+              {/* Old instalment payment links: payments now go through the plan */}
+              <Route path="pay/:instalmentId" element={<Navigate to="/clients/plans" replace />} />
               <Route path="documents" element={<LazyClientDocuments />} />
               <Route path="documents/:documentId" element={<LazyClientDocument />} />
               <Route path="notifications" element={<LazyClientNotifications />} />

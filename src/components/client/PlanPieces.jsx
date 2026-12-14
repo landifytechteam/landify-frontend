@@ -88,7 +88,7 @@ export function PlanCard({ plan, to }) {
         {next && (
           <div className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${next.status === "OVERDUE" ? "bg-red-50 text-red-700" : "bg-canvas text-ink"}`}>
             <span>{next.label} · {naira(next.amountDue - (next.amountPaid ?? 0))}</span>
-            <span>{next.status === "OVERDUE" ? "Overdue" : `Due ${fullDate(next.dueDate)}`}</span>
+            <span>{next.status === "OVERDUE" ? "Overdue" : next.dueDate ? `By ${fullDate(next.dueDate)}` : ""}</span>
           </div>
         )}
         <span className="flex items-center gap-1 text-sm font-medium text-brand-600">

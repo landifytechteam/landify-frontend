@@ -5,7 +5,7 @@ import { listingStage } from "../../api/listingStage";
 import { userFromToken } from "../../utils/jwt";
 import { data, first, idOf, listOf, matches, nameOf, notOnServer, num, paginate, placeOf, upper } from "../../api/shape";
 import { UPLOAD_FOLDERS, uploadPublicFile } from "../../api/cloudinary";
-import { toReservation } from "../client/clientApi";
+import { toBankAccount, toReservation } from "../client/clientApi";
 
 // ---------------------------------------------------------------------------
 // EVERY Company Admin request lives here. Pages import `adminApi` only.
@@ -70,6 +70,8 @@ const toAdminProperty = (raw = {}) => {
     rejectionReason: raw.rejectionReason ?? raw.moderationNotes ?? "",
     hasDeposit: Boolean(raw.hasDeposit),
     paymentOptions: p.paymentOptions,
+    // Where buyers of this property pay (manual payments, 8 Dec 2026)
+    bankAccounts: listOf(raw.bankAccounts ?? []).map(toBankAccount).filter((a) => a.accountNumber),
   };
 };
 
@@ -87,7 +89,7 @@ const toApiProperty = (form) => ({
   propertyType: toApiPropertyType(form.propertyType),
   plotSize: form.size,
   totalPlots: form.plotsTotal,
-  // How buyers can pay (agreed 7 Dec 2026): { allowOutright, instalmentMonths: [3|6|9|12], initialDeposit (₦ per plot) }
+  // How buyers can pay (agreed 8 Dec 2026): { allowOutright, plans: [{ months: 3|6|9|12, price, initialDeposit }] } (₦ per plot)
   ...(form.paymentOptions ? { paymentOptions: form.paymentOptions } : {}),
   features: form.features,
   tags: form.tags,
@@ -402,6 +404,9 @@ export const adminApi = {
     await data(api.post(`${CA}/properties/${id}/documents`, { title: file.name, url, ...(publicId ? { fileKey: publicId } : {}), docType: upper(kind) }));
     return { id: null, kind, name: file.name, url, status: "UPLOADED" };
   },
+  /** The property's bank accounts for buyers' transfers: PATCH /properties/:id { bankAccounts: [{ bankName, accountName, accountNumber }] }. */
+  updateBankAccounts: async (id, accounts) =>
+    toAdminProperty(await data(api.patch(`/properties/${id}`, { bankAccounts: accounts.map(({ bankName, accountName, accountNumber }) => ({ bankName, accountName, accountNumber })) }))),
   removePropertyDocument: (id, documentId) => data(api.delete(`${CA}/properties/${id}/documents`, { params: { documentId }, data: { documentId } })),
 
   // ---- Clients ----
@@ -416,15 +421,15 @@ export const adminApi = {
       .filter((c) => !params.partnerId || (params.partnerId === "none" ? !c.assignedPartnerId : c.assignedPartnerId === params.partnerId));
     return { ...paginate(list, params), partners: partners.filter((p) => p.status === "ACTIVE").map((p) => ({ value: p.userId ?? p.id, label: p.fullName })) };
   },
-  // ---- Reservations (❌ not on the server yet; spec: docs/reservation-workflow.html) ----
+  // ---- Reservations / purchases (❌ not on the server yet; spec: docs/reservation-workflow.html) ----
+  // No confirm/decline (8 Dec 2026): a purchase waits for its first payment; receipts are verified on Payment verification.
   async getReservations({ status } = {}) {
     const list = listOf(await data(api.get(`${CA}/reservations`, { params: status ? { status } : {} }))).map(toAdminReservation);
     return list.filter((r) => !status || r.status === status).sort((a, b) => new Date(b.submittedAt ?? 0) - new Date(a.submittedAt ?? 0));
   },
   getReservation: async (id) => toAdminReservation(await data(api.get(`${CA}/reservations/${id}`))),
-  /** { plotNumbers: string[] }, one per plot. The server creates the plan and the deposit instalment. */
-  confirmReservation: (id, { plotNumbers }) => data(api.post(`${CA}/reservations/${id}/confirm`, { plotNumbers })),
-  declineReservation: (id, { reason }) => data(api.post(`${CA}/reservations/${id}/decline`, { reason })),
+  /** Plot numbers can be assigned any time: PATCH /company-admin/reservations/:id { plotNumbers: string[] }. */
+  assignPlotNumbers: (id, { plotNumbers }) => data(api.patch(`${CA}/reservations/${id}`, { plotNumbers })),
 
   assignPartner: (id, { partnerId }) => data(api.patch(`${CA}/clients/${id}/assignment`, { partnerId: partnerId || null })),
 

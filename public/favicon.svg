@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <!-- Same mark as src/components/ui/Logo.jsx, in brand-600 -->
+  <path fill="#0b5d3b" d="M18 2 2 15.5l2.6 3L18 7.2l13.4 11.3 2.6-3z"/>
+  <path fill="#0b5d3b" d="M8 18h7v6h6v-6h-2v-3h7v19H8z"/>
+  <path fill="#ffffff" d="M15 24h6v4h-6z"/>
+</svg>

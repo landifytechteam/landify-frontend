@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Circle, FileUp, Gift, Lock, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, FileUp, Gift, Landmark, Lock, Trash2 } from "lucide-react";
 import { useAction, useRequest } from "../../context/hooks";
 import { adminApi } from "../../context/admin/adminApi";
 import { useRefreshBadges } from "../../context/superadmin/useRefreshBadges";
@@ -13,7 +13,7 @@ import { useCompanyApproval } from "../../context/admin/companyApproval";
 import { ListingBlocked } from "../../components/admin/ApprovalGate";
 import { ListingActions } from "../../components/admin/ListingActions";
 import { LISTING_STATES } from "../../data/statuses";
-import { NIGERIAN_STATES } from "../../data/nigeria";
+import { NIGERIAN_BANKS, NIGERIAN_STATES } from "../../data/nigeria";
 import { PROPERTY_TYPES } from "../../data/landing";
 import { fullDateTime, naira } from "../../utils/format";
 import { INSTALMENT_TERMS } from "../../data/paymentOptions";
@@ -99,6 +99,7 @@ export default function PropertyEditorPage() {
         ) : (
           <div className="space-y-6">
             <Checklist property={p} />
+            <BankAccountsPanel property={p} onChanged={reload} />
             <DocumentsPanel property={p} locked={locked} onChanged={reload} />
             <SpecialOffersPanel property={p} />
             <TimelinePanel history={p.history} />
@@ -110,48 +111,55 @@ export default function PropertyEditorPage() {
 }
 
 /**
- * How buyers can pay for this property (agreed 7 Dec 2026): outright, and/or
- * monthly instalments over 3, 6, 9 or 12 months after a fixed deposit per plot.
- * Instalment buyers pay the same total as outright buyers.
+ * How buyers can pay for this property (agreed 8 Dec 2026): outright at the standard
+ * price, and/or instalment plans of 3, 6, 9 or 12 months, EACH with its own price per
+ * plot and initial deposit per plot. After the deposit, buyers pay any amounts they
+ * like, as long as the balance is cleared within the plan's months.
  */
+const emptyPlans = () => Object.fromEntries(INSTALMENT_TERMS.map((m) => [m, { on: false, price: "", deposit: "" }]));
+const plansFrom = (options) => {
+  const out = emptyPlans();
+  (options?.plans ?? []).forEach((p) => { out[p.months] = { on: true, price: p.price ?? "", deposit: p.initialDeposit ?? "" }; });
+  return out;
+};
+const planRow = (form, m) => form.plans?.[m] ?? { on: false, price: "", deposit: "" };
+
 function PaymentOptionsFields({ form, setForm, errors, setErrors }) {
-  const toggleTerm = (m) => {
-    setForm((f) => ({ ...f, instalmentMonths: f.instalmentMonths.includes(m) ? f.instalmentMonths.filter((x) => x !== m) : [...f.instalmentMonths, m] }));
-    setErrors((x) => ({ ...x, paymentOptions: undefined, initialDeposit: undefined }));
+  const setPlan = (m, changes) => {
+    setForm((f) => ({ ...f, plans: { ...(f.plans ?? emptyPlans()), [m]: { ...planRow(f, m), ...changes } } }));
+    setErrors((x) => ({ ...x, paymentOptions: undefined, [`plan${m}`]: undefined }));
   };
-  const price = Number(form.price) || 0;
-  const deposit = Number(form.initialDeposit) || 0;
-  const longest = Math.max(0, ...form.instalmentMonths);
   return (
     <fieldset className="space-y-4 rounded-lg border border-line p-4">
       <legend className="px-1 text-sm font-semibold text-ink">How buyers can pay</legend>
       <label className="flex items-start gap-3 text-sm text-ink">
         <input type="checkbox" checked={form.allowOutright} onChange={(e) => { setForm((f) => ({ ...f, allowOutright: e.target.checked })); setErrors((x) => ({ ...x, paymentOptions: undefined })); }} className="mt-0.5 h-4 w-4 accent-brand-600" />
-        <span>Outright purchase<span className="block text-xs text-body">The full price, paid once within 7 days of confirmation.</span></span>
+        <span>Outright payment<span className="block text-xs text-body">The standard price per plot, paid in full within 7 days.</span></span>
       </label>
       <div>
         <p className="text-sm text-ink">Instalment plans</p>
-        <p className="text-xs text-body">Choose the terms you offer. Buyers pay the deposit, then the balance monthly.</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {INSTALMENT_TERMS.map((m) => (
-            <label key={m} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${form.instalmentMonths.includes(m) ? "border-brand-600 bg-brand-50 text-brand-600" : "border-line text-ink"}`}>
-              <input type="checkbox" checked={form.instalmentMonths.includes(m)} onChange={() => toggleTerm(m)} className="h-4 w-4 accent-brand-600" />
-              {m} months
-            </label>
-          ))}
+        <p className="text-xs text-body">Tick the plans you offer and set each one's price and deposit per plot. The deposit is due within 7 days; buyers then pay the balance in any amounts before the plan ends.</p>
+        <div className="mt-3 space-y-3">
+          {INSTALMENT_TERMS.map((m) => {
+            const row = planRow(form, m);
+            return (
+              <div key={m} className={`rounded-lg border p-3 ${row.on ? "border-brand-600 bg-brand-50/40" : "border-line"}`}>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink">
+                  <input type="checkbox" checked={row.on} onChange={(e) => setPlan(m, { on: e.target.checked })} className="h-4 w-4 accent-brand-600" />
+                  {m}-month plan
+                </label>
+                {row.on && (
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <Field label="Plan price per plot (₦)" type="number" min="0" value={row.price} onChange={(e) => setPlan(m, { price: e.target.value })} hint={Number(form.price) > 0 ? `Outright price: ${naira(Number(form.price))}` : undefined} />
+                    <Field label="Initial deposit per plot (₦)" type="number" min="0" value={row.deposit} onChange={(e) => setPlan(m, { deposit: e.target.value })} />
+                  </div>
+                )}
+                {errors[`plan${m}`] && <p className="mt-1.5 text-xs text-red-600">{errors[`plan${m}`]}</p>}
+              </div>
+            );
+          })}
         </div>
       </div>
-      {form.instalmentMonths.length > 0 && (
-        <Field
-          label="Initial deposit per plot (₦)"
-          type="number"
-          min="0"
-          value={form.initialDeposit}
-          onChange={(e) => { setForm((f) => ({ ...f, initialDeposit: e.target.value })); setErrors((x) => ({ ...x, initialDeposit: undefined })); }}
-          error={errors.initialDeposit}
-          hint={price > 0 && deposit > 0 && deposit < price ? `Example: one plot over ${longest} months is ${naira(deposit)} now, then about ${naira(Math.floor((price - deposit) / longest))} a month.` : "Paid within 7 days of confirmation. Must be less than the price per plot."}
-        />
-      )}
       {errors.paymentOptions && <p className="text-xs text-red-600">{errors.paymentOptions}</p>}
     </fieldset>
   );
@@ -175,8 +183,7 @@ function ListingForm({ property, locked, onSaved }) {
     insights: property?.insights ?? "", tags: (property?.tags ?? []).join(", "),
     photos: property?.photos ?? [],
     allowOutright: property?.paymentOptions?.allowOutright ?? true,
-    instalmentMonths: property?.paymentOptions?.instalmentMonths ?? [],
-    initialDeposit: property?.paymentOptions?.initialDeposit ?? "",
+    plans: plansFrom(property?.paymentOptions),
   }));
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: typeof e === "string" ? e : e.target.value }));
@@ -194,9 +201,14 @@ function ListingForm({ property, locked, onSaved }) {
     if (!form.state) next.state = "Choose the state.";
     if (!(Number(form.price) > 0)) next.price = "Enter the price per plot.";
     if (form.plotsTotal !== "" && !(Number(form.plotsTotal) > 0)) next.plotsTotal = "How many plots are for sale?";
-    if (!form.allowOutright && !form.instalmentMonths.length) next.paymentOptions = "Allow outright payment, an instalment plan, or both.";
-    if (form.instalmentMonths.length && !(Number(form.initialDeposit) > 0)) next.initialDeposit = "Enter the deposit per plot for instalment buyers.";
-    else if (form.instalmentMonths.length && Number(form.price) > 0 && Number(form.initialDeposit) >= Number(form.price)) next.initialDeposit = "The deposit must be less than the price per plot.";
+    const offered = INSTALMENT_TERMS.filter((m) => planRow(form, m).on);
+    if (!form.allowOutright && !offered.length) next.paymentOptions = "Allow outright payment, an instalment plan, or both.";
+    offered.forEach((m) => {
+      const row = planRow(form, m);
+      if (!(Number(row.price) > 0)) next[`plan${m}`] = "Enter this plan's price per plot.";
+      else if (!(Number(row.deposit) > 0)) next[`plan${m}`] = "Enter the initial deposit per plot.";
+      else if (Number(row.deposit) >= Number(row.price)) next[`plan${m}`] = "The deposit must be less than the plan price.";
+    });
     if (form.gpsLat !== "" && Math.abs(Number(form.gpsLat)) > 90) next.gpsLat = "Latitude is between -90 and 90.";
     if (form.gpsLng !== "" && Math.abs(Number(form.gpsLng)) > 180) next.gpsLng = "Longitude is between -180 and 180.";
     setErrors(next);
@@ -211,11 +223,10 @@ function ListingForm({ property, locked, onSaved }) {
       gpsLat: num(form.gpsLat), gpsLng: num(form.gpsLng), features: list(form.features), tags: list(form.tags),
       paymentOptions: {
         allowOutright: form.allowOutright,
-        instalmentMonths: [...form.instalmentMonths].sort((a, b) => a - b),
-        initialDeposit: form.instalmentMonths.length ? Number(form.initialDeposit) : null,
+        plans: offered.map((m) => ({ months: m, price: Number(planRow(form, m).price), initialDeposit: Number(planRow(form, m).deposit) })),
       },
     };
-    delete body.allowOutright; delete body.instalmentMonths; delete body.initialDeposit;
+    delete body.allowOutright; delete body.plans;
     const saved = await save.run(body);
     if (!saved) return;
     draft.clear();
@@ -304,6 +315,7 @@ function Checklist({ property: p }) {
     ["Summary written", Boolean(p.description?.trim())],
     ["Price and plot count set", p.price > 0 && p.plotsTotal > 0],
     ["Payment options set (outright or instalments)", Boolean(p.paymentOptions)],
+    ["Bank account added for buyers' payments", p.bankAccounts.length > 0],
     ["At least one photo or design", p.photos.length > 0],
   ];
   return (
@@ -318,6 +330,78 @@ function Checklist({ property: p }) {
         ))}
       </ul>
       <p className="mt-4 text-xs text-body">Higher-value listings may need extra documents (open item 7).</p>
+    </Panel>
+  );
+}
+
+/**
+ * Where buyers of this property pay (manual payments, agreed 8 Dec 2026). Buyers see
+ * these accounts after choosing a plan, transfer the money, then upload the receipt.
+ * Not part of Landify's approval, so they can be changed at any stage.
+ */
+function BankAccountsPanel({ property: p, onChanged }) {
+  const toast = useToast();
+  const save = useAction((accounts) => adminApi.updateBankAccounts(p.id, accounts));
+  const [adding, setAdding] = useState(p.bankAccounts.length === 0);
+  const [form, setForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
+  const [errors, setErrors] = useState({});
+  const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: typeof e === "string" ? e : e.target.value })); setErrors((x) => ({ ...x, [k]: undefined })); };
+
+  const add = async (e) => {
+    e.preventDefault();
+    const next = {};
+    if (!form.bankName) next.bankName = "Choose the bank.";
+    if (!/^\d{10}$/.test(form.accountNumber.trim())) next.accountNumber = "Enter the 10-digit account number.";
+    else if (p.bankAccounts.some((a) => a.accountNumber === form.accountNumber.trim())) next.accountNumber = "This account is already listed.";
+    if (!form.accountName.trim()) next.accountName = "Enter the name on the account.";
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    const res = await save.run([...p.bankAccounts, { bankName: form.bankName, accountNumber: form.accountNumber.trim(), accountName: form.accountName.trim() }]);
+    if (!res) return;
+    toast("Account added. Buyers will see it on the payment page.");
+    setForm({ bankName: "", accountNumber: "", accountName: "" });
+    setAdding(false);
+    onChanged();
+  };
+  const remove = async (acc) => {
+    if (await save.run(p.bankAccounts.filter((a) => a.accountNumber !== acc.accountNumber))) {
+      toast("Account removed.");
+      onChanged();
+    }
+  };
+
+  return (
+    <Panel title="Payment accounts" subtitle="Buyers transfer into these accounts, then upload their receipt for you to verify.">
+      <div className="space-y-3">
+        {p.bankAccounts.length === 0 && !adding && <p className="text-sm text-body">No account yet. Buyers can't pay until you add one.</p>}
+        {p.bankAccounts.map((a) => (
+          <div key={a.accountNumber} className="flex items-start justify-between gap-3 rounded-lg border border-line p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">{a.bankName}</p>
+              <p className="font-mono text-sm text-ink">{a.accountNumber}</p>
+              <p className="text-xs text-body">{a.accountName}</p>
+            </div>
+            <Button variant="ghost" icon={Trash2} className="h-9! text-xs!" disabled={save.busy} onClick={() => remove(a)} aria-label={`Remove ${a.bankName} ${a.accountNumber}`}>Remove</Button>
+          </div>
+        ))}
+        <FormError>{save.error}</FormError>
+        {adding ? (
+          <form onSubmit={add} noValidate className="space-y-3 rounded-lg border border-line p-3">
+            <div>
+              <Select label="Bank" value={form.bankName} onChange={set("bankName")} options={NIGERIAN_BANKS} placeholder="Choose the bank" />
+              {errors.bankName && <p className="mt-1.5 text-xs text-red-600">{errors.bankName}</p>}
+            </div>
+            <Field label="Account number" inputMode="numeric" maxLength={10} value={form.accountNumber} onChange={set("accountNumber")} error={errors.accountNumber} />
+            <Field label="Account name" value={form.accountName} onChange={set("accountName")} error={errors.accountName} hint="Use the company's business account, never a personal one." />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" loading={save.busy}>Add account</Button>
+              {p.bankAccounts.length > 0 && <Button onClick={() => setAdding(false)}>Cancel</Button>}
+            </div>
+          </form>
+        ) : (
+          <Button icon={Landmark} onClick={() => setAdding(true)}>Add another account</Button>
+        )}
+      </div>
     </Panel>
   );
 }

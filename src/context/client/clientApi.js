@@ -7,12 +7,12 @@ import { reservationMaths, toPaymentOptions } from "../../data/paymentOptions";
 // ---------------------------------------------------------------------------
 // EVERY Client (buyer) request lives here. ALWAYS LIVE: no mock data.
 // ✅ live (28 Nov 2026): /public/properties[/:id], /client/portfolio, /client/payments,
-//    /plans/:id, /instalments/:id/payment-instructions, /instalments/:id/checkout,
+//    /plans/:id,
 //    POST /payment-submissions, /kyc/status, POST /kyc/submissions, /client/documents,
 //    /documents/:id/download-url, /default-cases/:id[/choose], GET/POST /feedback
 // ❌ not on the server yet: notifications, payment receipts (PDF), and most of
-//    the reservation flow agreed 7 Dec 2026 (docs/reservation-workflow.html):
-//    GET /reservations/:id, cancel, and company confirm/decline.
+//    the manual-payment purchase flow agreed 8 Dec 2026 (docs/reservation-workflow.html):
+//    GET /reservations/:id, cancel, bank accounts per property, flexible plan payments.
 // Most client responses aren't documented field by field, so the mappers below
 // accept the usual names. If something shows "–", add the backend's name here.
 //
@@ -43,6 +43,22 @@ const toInstalment = (raw = {}, i = 0) => {
   };
 };
 
+/** A company bank account buyers pay into (set per property by the company). */
+export const toBankAccount = (raw = {}) => ({
+  id: idOf(raw) ?? raw.accountNumber ?? null,
+  bankName: raw.bankName ?? raw.bank ?? "",
+  accountName: raw.accountName ?? "",
+  accountNumber: String(raw.accountNumber ?? raw.number ?? ""),
+});
+const accountsOf = (raw, property = {}) => listOf(raw?.bankAccounts ?? property?.bankAccounts ?? raw?.paymentAccounts ?? []).map(toBankAccount).filter((a) => a.accountNumber);
+
+const SUBMISSION_STATE = { SUBMITTED: "PROCESSING", PENDING: "PROCESSING", UNDER_REVIEW: "PROCESSING", PROCESSING: "PROCESSING", QUERIED: "NEEDS_INFO", NEEDS_INFO: "NEEDS_INFO", VERIFIED: "COMPLETED", APPROVED: "COMPLETED", COMPLETED: "COMPLETED", REJECTED: "REJECTED" };
+/** The buyer's latest receipt for a plan/reservation: { id, status: PROCESSING | NEEDS_INFO | COMPLETED | REJECTED, amount, reason, submittedAt }. */
+const toLatestSubmission = (raw) =>
+  raw && typeof raw === "object"
+    ? { id: idOf(raw), status: SUBMISSION_STATE[upper(raw.status)] ?? "PROCESSING", amount: num(first(raw.amount, raw.amountClaimed)) ?? 0, reason: raw.reason ?? raw.note ?? "", submittedAt: raw.createdAt ?? raw.submittedAt ?? null }
+    : null;
+
 /** A plot / plan from the backend → the shape every plan screen uses. */
 const toPlan = (raw = {}) => {
   const property = raw.propertyId && typeof raw.propertyId === "object" ? raw.propertyId : raw.property ?? {};
@@ -51,14 +67,19 @@ const toPlan = (raw = {}) => {
   const total = num(first(raw.totalAmount, raw.totalPrice, raw.price, property.price)) ?? 0;
   const paid = num(first(raw.amountPaid, raw.totalPaid)) ?? instalments.reduce((t, i) => t + i.amountPaid, 0);
   const balance = num(first(raw.balance, raw.outstandingBalance, raw.outstanding)) ?? Math.max(0, total - paid);
-  const next = instalments.find((i) => i.status !== "PAID" && i.status !== "AWAITING_VERIFICATION");
   const images = (property.images ?? []).map((x) => (typeof x === "string" ? x : x?.url)).filter(Boolean);
+  // Flexible payments (8 Dec 2026): no fixed instalments, just a deadline for the whole balance
+  const endsAt = raw.endsAt ?? raw.endDate ?? raw.dueBy ?? raw.deadline ?? raw.completionDeadline ?? null;
+  const status = PLAN_STATUS[upper(raw.status)] ?? (upper(raw.status) || "ACTIVE");
+  const owing = !["COMPLETED", "CANCELLED"].includes(status) && balance > 0;
+  const overdue = owing && endsAt && new Date(endsAt) < new Date();
+  const next = owing ? { id: idOf(raw), planId: idOf(raw), label: status === "RESERVED" ? "Initial deposit" : "Balance", amountDue: balance, amountPaid: 0, dueDate: endsAt, status: overdue ? "OVERDUE" : "DUE" } : null;
   const months = num(first(raw.durationMonths, raw.termMonths));
   return {
     id: idOf(raw),
     reference: raw.reference ?? raw.planNumber ?? (idOf(raw) ? `PLAN-${String(idOf(raw)).slice(-6).toUpperCase()}` : ""),
     type: upper(raw.planType ?? raw.type) === "OUTRIGHT" || months === 0 ? "OUTRIGHT" : "FLEX",
-    status: PLAN_STATUS[upper(raw.status)] ?? (upper(raw.status) || "ACTIVE"),
+    status: overdue && status === "ACTIVE" ? "OVERDUE" : status,
     propertyId: idOf(raw.propertyId) ?? idOf(property),
     propertyName: nameOf(property, raw.propertyTitle ?? raw.propertyName ?? "Property"),
     propertyLocation: place.text,
@@ -75,7 +96,11 @@ const toPlan = (raw = {}) => {
     termMonths: months,
     frequency: String(raw.frequency ?? "monthly").toLowerCase(),
     instalments,
-    nextInstalment: next ? { ...next, planId: idOf(raw) } : null,
+    nextInstalment: next,
+    endsAt,
+    reservationId: idOf(raw.reservationId),
+    bankAccounts: accountsOf(raw, property),
+    latestSubmission: toLatestSubmission(raw.latestSubmission ?? raw.pendingSubmission ?? listOf(raw.submissions ?? []).at(-1)),
     documents: listOf(raw.documents ?? []).map(toDocument),
     ownerName: raw.ownerName ?? null,
     allocatedAt: raw.allocatedAt ?? raw.allocationDate ?? null,
@@ -85,7 +110,8 @@ const toPlan = (raw = {}) => {
   };
 };
 
-const RESERVATION_STATUS = { PENDING: "PENDING_CONFIRMATION", PENDING_CONFIRMATION: "PENDING_CONFIRMATION", ACTIVE: "CONFIRMED", CONFIRMED: "CONFIRMED", DECLINED: "DECLINED", REJECTED: "DECLINED", EXPIRED: "EXPIRED", CANCELLED: "CANCELLED", CANCELED: "CANCELLED", CONVERTED: "CONVERTED", COMPLETED: "CONVERTED" };
+// No company confirmation (8 Dec 2026): a reservation waits for its first payment, then becomes a plan.
+const RESERVATION_STATUS = { PENDING: "AWAITING_PAYMENT", PENDING_CONFIRMATION: "AWAITING_PAYMENT", CONFIRMED: "AWAITING_PAYMENT", AWAITING_PAYMENT: "AWAITING_PAYMENT", AWAITING_DEPOSIT: "AWAITING_PAYMENT", ACTIVE: "CONVERTED", EXPIRED: "EXPIRED", CANCELLED: "CANCELLED", CANCELED: "CANCELLED", DECLINED: "CANCELLED", CONVERTED: "CONVERTED", COMPLETED: "CONVERTED" };
 
 /**
  * A reservation (docs/reservation-workflow.html, "A reservation, as returned").
@@ -95,7 +121,7 @@ const RESERVATION_STATUS = { PENDING: "PENDING_CONFIRMATION", PENDING_CONFIRMATI
 export const toReservation = (raw = {}) => {
   const property = raw.propertyId && typeof raw.propertyId === "object" ? raw.propertyId : raw.property ?? {};
   const place = placeOf(property.location);
-  const status = RESERVATION_STATUS[upper(raw.status)] ?? (upper(raw.status) || "PENDING_CONFIRMATION");
+  const status = RESERVATION_STATUS[upper(raw.status)] ?? (upper(raw.status) || "AWAITING_PAYMENT");
   const months = num(first(raw.durationMonths, raw.termMonths)) ?? 0;
   const outright = upper(raw.paymentOption ?? raw.planType) === "OUTRIGHT" || !months;
   const plotsCount = num(first(raw.plotsCount, raw.plots, raw.plotCount)) ?? 1;
@@ -109,9 +135,7 @@ export const toReservation = (raw = {}) => {
     reference: raw.reference ?? (idOf(raw) ? `RSV-${String(idOf(raw)).slice(-6).toUpperCase()}` : ""),
     status,
     submittedAt: raw.submittedAt ?? raw.createdAt ?? null,
-    respondBy: raw.respondBy ?? (status === "PENDING_CONFIRMATION" ? raw.expiresAt ?? null : null),
-    confirmedAt: raw.confirmedAt ?? null,
-    depositDueBy: raw.depositDueBy ?? (status === "CONFIRMED" ? raw.expiresAt ?? null : null),
+    depositDueBy: raw.depositDueBy ?? raw.expiresAt ?? null,
     declineReason: raw.declineReason ?? (status === "DECLINED" ? raw.reason ?? "" : ""),
     expiredReason: upper(raw.expiredReason) || null,
     cancelledAt: raw.cancelledAt ?? null,
@@ -123,11 +147,12 @@ export const toReservation = (raw = {}) => {
     amounts: {
       total: num(first(a.total, a.totalAmount, raw.totalAmount)) ?? preview?.total ?? null,
       deposit: num(first(a.deposit, a.depositAmount)) ?? preview?.deposit ?? null,
-      monthly: num(first(a.monthly, a.monthlyAmount)) ?? preview?.monthly ?? null,
-      lastMonthly: num(a.lastMonthly) ?? preview?.lastMonthly ?? null,
+      balance: num(a.balance) ?? preview?.balance ?? null,
     },
     planId: idOf(raw.planId),
-    depositInstalmentId: idOf(raw.depositInstalmentId),
+    planEndsAt: raw.planEndsAt ?? raw.planId?.endsAt ?? null,
+    bankAccounts: accountsOf(raw, property),
+    latestSubmission: toLatestSubmission(raw.latestSubmission ?? raw.pendingSubmission),
     nextOfKin: raw.nextOfKin ?? null,
     occupation: raw.occupation ?? "",
     notes: raw.notes ?? "",
@@ -201,8 +226,9 @@ export const clientApi = {
   async getPortfolio() {
     const [body, kyc] = await Promise.all([getPortfolioRaw(), clientApi.getKycStatus().catch(() => null)]);
     const plans = listOf(body?.plots ?? body?.plans ?? []).map(toPlan);
-    const upcoming = plans.flatMap((p) => p.instalments.filter((i) => i.status !== "PAID").map((i) => ({ ...i, planId: p.id, propertyName: p.propertyName })))
-      .sort((a, b) => new Date(a.dueDate ?? 0) - new Date(b.dueDate ?? 0));
+    // One "next payment" per plan: its whole balance, due by the plan's deadline
+    const upcoming = plans.filter((p) => p.nextInstalment).map((p) => ({ ...p.nextInstalment, propertyName: p.propertyName }))
+      .sort((a, b) => new Date(a.dueDate ?? 8.64e15) - new Date(b.dueDate ?? 8.64e15));
     return {
       kycStatus: kyc?.status ?? "NOT_STARTED",
       summary: body?.summary ?? null,
@@ -210,7 +236,7 @@ export const clientApi = {
       reservations: listOf(body?.reservations ?? []).map(toReservation),
       leads: listOf(body?.leads ?? []),
       totals: { paid: num(body?.summary?.totalPaid) ?? plans.reduce((t, p) => t + p.amountPaid, 0), balance: plans.reduce((t, p) => t + p.balance, 0) },
-      nextPayment: upcoming[0] ?? plans.find((p) => p.nextInstalment)?.nextInstalment ?? null,
+      nextPayment: upcoming[0] ?? null,
       overdue: upcoming.filter((i) => i.status === "OVERDUE").length,
       openSubmissions: [],
       defaultCases: [],
@@ -270,40 +296,16 @@ export const clientApi = {
     return found;
   },
   getReceiptUrl: () => notOnServer("Downloading payment receipts"),
-  async getPaymentInstructions(instalmentId) {
-    const raw = await data(api.get(`/instalments/${instalmentId}/payment-instructions`));
-    const inst = toInstalment(raw?.instalment ?? raw);
-    const plan = raw?.plan ? toPlan(raw.plan) : null;
-    // Bank transfer only for now (decided 7 Dec 2026): card waits for the Paystack webhook.
-    const methods = raw?.methods ?? raw?.channels ?? (upper(raw?.mode) === "GATEWAY" ? ["CARD"] : ["BANK_TRANSFER"]);
-    return {
-      instalment: { ...inst, id: inst.id ?? instalmentId },
-      plan: {
-        id: plan?.id ?? idOf(raw?.planId), reservationId: idOf(raw?.reservationId), propertyName: plan?.propertyName ?? raw?.propertyName ?? "Property",
-        propertyLocation: plan?.propertyLocation ?? "", plotRef: plan?.plotRef, plotSize: plan?.plotSize, reference: plan?.reference ?? "",
-        planLabel: plan?.termMonths ? `${plan.termMonths}-month Flex Plan` : "", totalPrice: plan?.totalPrice ?? 0, amountPaid: plan?.amountPaid ?? 0,
-        balance: plan?.balance ?? 0, depositPct: num(raw?.depositPct), instalmentCount: plan?.instalments.filter((i) => i.number > 0).length || null,
-      },
-      amountDue: num(first(raw?.amountDue, raw?.amount)) ?? inst.amountDue - inst.amountPaid,
-      fee: num(raw?.fee) ?? 0,
-      methods: methods.map(upper).map((m) => (m === "BANK" ? "BANK_TRANSFER" : m)),
-      reference: raw?.reference ?? inst.reference ?? "",
-      bankAccounts: listOf(raw?.bankAccounts ?? raw?.accounts ?? (raw?.bankDetails ? [raw.bankDetails] : [])),
-      reviewDays: num(raw?.reviewDays) ?? 2,
-      pendingSubmission: raw?.pendingSubmission ?? null,
-      openQuestion: raw?.openQuestion ?? null,
-    };
-  },
-  /** Card: POST /instalments/:id/checkout { channel: "CARD" }. Opens whatever checkout link comes back. */
-  async startGatewayCheckout(instalmentId) {
-    const res = await data(api.post(`/instalments/${instalmentId}/checkout`, { channel: "CARD", callbackUrl: `${window.location.origin}/clients/payments/return` }));
-    return { ...res, checkoutUrl: res?.checkoutUrl ?? res?.authorizationUrl ?? res?.authorization_url ?? res?.paymentUrl ?? res?.link ?? null };
-  },
-  /** Bank transfer: upload the receipt, then POST /payment-submissions { amount, reference, proofUrl, instalmentId, planId, notes }. */
-  async submitPayment(instalmentId, { receiptFile, amountClaimed, transferRef, datePaid, payerName, paidByOther, otherName, relationship, bank, planId }) {
+  /**
+   * Bank transfer (the only method for now; card waits for the Paystack webhook).
+   * The receipt goes to Cloudinary (signed), then
+   *   POST /payment-submissions { amount, reference, proofUrl, planId, reservationId?, notes }
+   * Any amount up to the balance. The company verifies it; only then does the balance change.
+   */
+  async submitPayment({ planId, reservationId, receiptFile, amountClaimed, transferRef, datePaid, payerName, paidByOther, otherName, relationship, bank }) {
     const { url } = await uploadProtectedFile(api, receiptFile, "receipt");
     const notes = [`Paid ${String(datePaid).slice(0, 10)} from ${bank}`, `Account name: ${payerName}`, paidByOther ? `Paid by ${otherName} (${relationship})` : ""].filter(Boolean).join(". ");
-    const res = await data(api.post("/payment-submissions", { amount: Number(amountClaimed), reference: transferRef.trim(), proofUrl: url, instalmentId, ...(planId ? { planId } : {}), notes }));
+    const res = await data(api.post("/payment-submissions", { amount: Number(amountClaimed), reference: transferRef.trim(), proofUrl: url, ...(planId ? { planId } : {}), ...(reservationId ? { reservationId } : {}), notes }));
     return { ...res, id: idOf(res) ?? res?.paymentId ?? null };
   },
 

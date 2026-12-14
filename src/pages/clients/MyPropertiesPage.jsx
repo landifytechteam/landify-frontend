@@ -25,8 +25,8 @@ export default function MyPropertiesPage() {
     if (!data) return [];
     const plans = (data.plans ?? []).map((p) => ({ kind: "plan", id: p.id, state: holdingOf(p), name: p.propertyName, location: p.propertyLocation, plotRef: p.plotRef ?? p.reference, plotSize: p.plotSize, type: p.propertyType ?? "Residential plot", image: imageOf(p), price: p.totalPrice, paid: p.amountPaid ?? 0, balance: p.balance ?? 0, pct: p.progressPct ?? 0 }));
     const waiting = (data.reservations ?? [])
-      .filter((r) => ["PENDING_CONFIRMATION", "CONFIRMED"].includes(r.status))
-      .map((r) => ({ kind: "reservation", id: r.id, state: r.status === "CONFIRMED" ? "RESERVED" : "PENDING_RESERVATION", name: r.property?.name, location: r.property?.location, plotRef: r.plotNumbers?.length ? `Plot ${r.plotNumbers.join(", ")}` : `Reservation ${r.reference}`, plotSize: r.property?.plotSize, type: r.property?.propertyType ?? "Residential plot", image: imageOf(r.property), price: r.amounts?.total ?? r.property?.price, paid: 0, balance: null, pct: 0 }));
+      .filter((r) => r.status === "AWAITING_PAYMENT")
+      .map((r) => ({ kind: "reservation", id: r.id, state: r.latestSubmission?.status === "PROCESSING" ? "RESERVED" : "PENDING_RESERVATION", name: r.property?.name, location: r.property?.location, plotRef: r.plotNumbers?.length ? `Plot ${r.plotNumbers.join(", ")}` : `Reservation ${r.reference}`, plotSize: r.property?.plotSize, type: r.property?.propertyType ?? "Residential plot", image: imageOf(r.property), price: r.amounts?.total ?? r.property?.price, paid: 0, balance: null, pct: 0 }));
     return [...plans, ...waiting];
   }, [data]);
 
@@ -47,7 +47,7 @@ export default function MyPropertiesPage() {
         <StatCard label="Total properties" value={items.length} detail="Your property portfolio" icon={null} />
         <StatCard label="Owned properties" value={count((i) => i.state === "COMPLETED")} detail="Fully paid and allocated" icon={null} />
         <StatCard label="Active plans" value={count((i) => i.kind === "plan" && ["ACTIVE", "OVERDUE", "DEFAULT", "RESERVED"].includes(i.state))} detail="On the journey to ownership" icon={null} />
-        <StatCard label="Pending reservations" value={count((i) => i.kind === "reservation")} detail="Awaiting confirmation or deposit" icon={null} />
+        <StatCard label="Pending reservations" value={count((i) => i.kind === "reservation")} detail="Awaiting payment or verification" icon={null} />
       </StatGrid>
 
       <Panel>

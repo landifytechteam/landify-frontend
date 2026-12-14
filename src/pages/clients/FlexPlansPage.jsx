@@ -37,10 +37,10 @@ export default function FlexPlansPage() {
       {next && (
         <div className={`flex flex-col gap-4 rounded-xl px-6 py-5 sm:flex-row sm:items-center sm:justify-between ${next.status === "OVERDUE" ? "bg-red-50" : "bg-[#fbf6e6]"}`}>
           <div>
-            <p className="text-lg font-semibold text-ink">{next.status === "OVERDUE" ? "Your instalment is overdue" : `Your next instalment is due ${daysUntil(next.dueDate)}`}</p>
-            <p className="mt-1 text-sm text-[#8a6a10]">{next.propertyName} · {naira(next.amountDue - (next.amountPaid ?? 0))} due {fullDate(next.dueDate)}</p>
+            <p className="text-lg font-semibold text-ink">{next.status === "OVERDUE" ? "A plan's deadline has passed" : next.dueDate ? `Finish paying ${daysUntil(next.dueDate)}` : "You have a balance to pay"}</p>
+            <p className="mt-1 text-sm text-[#8a6a10]">{next.propertyName} · {naira(next.amountDue - (next.amountPaid ?? 0))} left{next.dueDate ? `, by ${fullDate(next.dueDate)}` : ""}. Pay any amount.</p>
           </div>
-          <Button variant="primary" to={`/clients/pay/${next.id}`}>Make payment <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+          <Button variant="primary" to={`/clients/plans/${next.planId}/pay`}>Make a payment <ArrowRight className="h-4 w-4" aria-hidden /></Button>
         </div>
       )}
 

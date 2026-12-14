@@ -91,14 +91,14 @@ export default function PropertyDetailsPage() {
   );
 }
 
-/** "Make it yours, your way": plot count, outright or an instalment plan, with the breakdown and Reserve. */
+/** "Make it yours, your way": plot count, outright or one of the company's instalment plans, then on to payment. */
 function PlanPicker({ property: p, partnerRef }) {
   const navigate = useNavigate();
   const options = p.paymentOptions;
   const choices = choicesFor(options);
   const [picked, setPicked] = useState(null);
   const [plots, setPlots] = useState(1);
-  const choice = picked ?? choices[choices.length - 1] ?? null;
+  const choice = picked ?? choices[0] ?? null;
   const max = p.plotsAvailable != null ? Number(p.plotsAvailable) : null;
   const soldOut = max === 0;
   const m = choice ? reservationMaths(p.price, options, choice, plots) : null;
@@ -109,11 +109,11 @@ function PlanPicker({ property: p, partnerRef }) {
   };
 
   return (
-    <Panel title="Make it yours, your way." subtitle="Choose how many plots and how you'll pay" className="self-start">
+    <Panel title="Make it yours, your way." subtitle="Choose how many plots and a payment plan" className="self-start">
       {soldOut ? (
-        <Notice tone="gold" title="Sold out">Every plot in {p.name} is sold or held by another buyer. Held plots come back on sale if the reservation isn't completed, so check again later.</Notice>
+        <Notice tone="gold" title="Sold out">Every plot in {p.name} is sold or held by another buyer. Held plots come back on sale if the buyer doesn't pay in time, so check again later.</Notice>
       ) : !options ? (
-        <Notice tone="gold" title="Payment options aren't set yet">{p.companyName || "The company"} hasn't set how this property can be paid for. You can reserve once they do.</Notice>
+        <Notice tone="gold" title="Payment options aren't set yet">{p.companyName || "The company"} hasn't set how this property can be paid for. You can buy once they do.</Notice>
       ) : (
         <>
           <PlotCount value={plots} max={max} onChange={setPlots} />
@@ -127,7 +127,7 @@ function PlanPicker({ property: p, partnerRef }) {
                   <input type="radio" name="plan" value={c} checked={selected} onChange={() => setPicked(c)} className="h-4 w-4 accent-brand-600" />
                   <span>
                     <span className="block font-semibold text-ink">{choiceLabel(c)}</span>
-                    <span className="block text-sm text-body">{x.outright ? `${naira(x.total)} once` : `${naira(x.deposit)} deposit, then ${naira(x.monthly)} / month`}</span>
+                    <span className="block text-sm text-body">{x.outright ? `${naira(x.total)}, paid in full` : `${naira(x.total)} · ${naira(x.deposit)} deposit, balance within ${x.months} months`}</span>
                   </span>
                 </label>
               );
@@ -136,11 +136,11 @@ function PlanPicker({ property: p, partnerRef }) {
 
           <div className="mt-6 border-t border-line pt-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-body">{m.outright ? "Outright breakdown" : `${m.months}-month breakdown`}</p>
-            <SummaryRows className="mt-2" rows={breakdownRows(p.price, m)} />
+            <SummaryRows className="mt-2" rows={breakdownRows(m)} />
             <p className="mt-3 font-semibold text-brand-600">Total payable: {naira(m.total)}</p>
           </div>
-          <Button variant="primary" className="mt-5 w-full" onClick={reserve}>Reserve {plots === 1 ? "plot" : `${plots} plots`} <ArrowRight className="h-4 w-4" aria-hidden /></Button>
-          <p className="mt-3 text-xs text-body">No payment is taken at this step. The company confirms within 48 hours, then you have 7 days to pay {m.outright ? "the full price" : "the deposit"}.</p>
+          <Button variant="primary" className="mt-5 w-full" onClick={reserve}>Buy {plots === 1 ? "this plot" : `${plots} plots`} <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+          <p className="mt-3 text-xs text-body">Next you add a few details, then you get the company's account details. You have 7 days to pay {m.outright ? "the full price" : "the deposit"}.{m.outright ? "" : " After that, pay any amounts you like, as long as the balance is cleared on time."}</p>
         </>
       )}
     </Panel>

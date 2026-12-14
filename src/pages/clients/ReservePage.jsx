@@ -15,17 +15,17 @@ import { naira } from "../../utils/format";
 import { useDraft } from "../../context/useDraft";
 import { DraftNotice } from "../../components/ui/DraftNotice";
 
-const STEPS = ["Choose property", "Your details", "Company confirms"];
+const STEPS = ["Choose a plan", "Your details", "Pay and upload receipt"];
 const RELATIONSHIPS = ["Spouse", "Parent", "Child", "Sibling", "Relative", "Friend", "Other"].map((r) => ({ value: r, label: r }));
 
 /**
  * /clients/reserve/:propertyId?plan=<outright|3|6|9|12>&plots=<n>[&ref=<partnerId>]
- * Agreed 7 Dec 2026 (docs/reservation-workflow.html):
+ * Agreed 8 Dec 2026 (manual payments, docs/reservation-workflow.html):
  *  - identity (KYC) must be verified first; the server also refuses with 403
- *  - the buyer picks a plot COUNT; the company assigns plot numbers when it confirms
+ *  - the buyer picks a plot COUNT; the company assigns plot numbers later
  *  - only fixed questions: next of kin and occupation
- *  - no money moves and nothing is signed here. The company confirms within 48 h,
- *    then the buyer has 7 days to pay the deposit by bank transfer.
+ *  - no company confirmation: submitting holds the plots for 7 days and opens the
+ *    payment page (the property's bank accounts + receipt upload).
  *  - a sales partner is optional; a partner's ?ref= is passed on if present.
  */
 export default function ReservePage() {
@@ -113,7 +113,7 @@ function Review({ property: p, plan, initialPlots, kycStatus, kycError, backTo, 
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Review reservation" subtitle="Check your plots and payment option, then add a few details for the company." />
+      <PageHeader title="Review reservation" subtitle="Check your plots and payment plan, then add a few details for the company." />
       <Stepper step={1} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -129,11 +129,11 @@ function Review({ property: p, plan, initialPlots, kycStatus, kycError, backTo, 
             </div>
             <div className="mt-5"><PlotCount value={form.plots} max={max} onChange={set("plots")} /></div>
             <SummaryRows className="mt-4 border-b border-line pb-3" rows={[
-              ...breakdownRows(p.price, m),
+              ...breakdownRows(m),
               { label: "Total payable", value: naira(m.total) },
-              { label: "Plot numbers", value: "Assigned by the company when it confirms" },
+              { label: "Plot numbers", value: "Assigned by the company after your payment is verified" },
             ]} />
-            <p className="mt-3 text-xs text-body">These figures are a preview. The company's confirmation shows the final amounts.</p>
+            <p className="mt-3 text-xs text-body">The payment page shows the final amounts.</p>
             <div className="mt-5">
               <h4 className="font-semibold text-ink">Reservation in your name</h4>
               <p className="mt-3 text-ink">{user?.fullName ?? "–"}</p>
@@ -159,14 +159,14 @@ function Review({ property: p, plan, initialPlots, kycStatus, kycError, backTo, 
         </div>
 
         <Panel title="Before you reserve" className="self-start">
-          <p className="text-2xl font-semibold text-brand-600">No payment due now</p>
-          <p className="mt-2 text-sm text-body">You pay {m.outright ? `the full ${naira(m.total)}` : `the ${naira(m.deposit)} deposit`} only after the company confirms.</p>
+          <p className="text-sm text-body">{m.outright ? "Pay in full within 7 days" : "Initial deposit, within 7 days"}</p>
+          <p className="mt-1 text-3xl font-semibold text-brand-600">{naira(m.deposit)}</p>
           <div className="mt-5 border-t border-line pt-5">
             <h3 className="font-semibold text-ink">What happens next?</h3>
             <ol className="mt-3 space-y-3 text-sm text-body">
-              <li>1. Your {form.plots === 1 ? "plot is" : "plots are"} held while {p.companyName || "the company"} reviews your request, for up to 48 hours.</li>
-              <li>2. Once confirmed, you have 7 days to pay {m.outright ? "the full price" : "the deposit"} by bank transfer and upload your receipt.</li>
-              <li>3. {m.outright ? "When your payment is verified, you receive your deed of assignment." : "When your deposit is verified, your plan starts and you receive your contract agreement."}</li>
+              <li>1. You see {p.companyName || "the company"}'s bank account details. Your {form.plots === 1 ? "plot is" : "plots are"} held for 7 days.</li>
+              <li>2. Transfer {m.outright ? "the full price" : "the deposit"} and upload your receipt.</li>
+              <li>3. {m.outright ? "The company verifies it and you receive your deed of assignment." : `The company verifies it and your plan starts. Pay the balance in any amounts within ${m.months} months; you receive your contract agreement now and the deed of assignment when you finish.`}</li>
             </ol>
             <p className="mt-3 text-xs text-body">You can cancel for free any time before your payment is verified.</p>
           </div>
@@ -186,15 +186,15 @@ function Review({ property: p, plan, initialPlots, kycStatus, kycError, backTo, 
 
           <label className="mt-5 flex items-start gap-3 text-sm text-body">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
-            I agree to the reservation terms, including the 7-day deadline to pay after confirmation.
+            I agree to the purchase terms, including paying {m.outright ? "in full" : "the deposit"} within 7 days{m.outright ? "" : ` and the balance within ${m.months} months`}.
           </label>
           <div className="mt-4 space-y-3">
             <DraftNotice draft={draft} />
             <FormError>{submit.error}</FormError>
             <Button variant="primary" className="w-full" loading={submit.busy} disabled={!agreed || !verified || soldOut} onClick={onSubmit}>
-              Send reservation request <ArrowRight className="h-4 w-4" aria-hidden />
+              Continue to payment <ArrowRight className="h-4 w-4" aria-hidden />
             </Button>
-            <Button icon={ArrowLeft} className="w-full" to={backTo}>Change payment option</Button>
+            <Button icon={ArrowLeft} className="w-full" to={backTo}>Change payment plan</Button>
           </div>
           {partnerRef && <p className="mt-3 text-xs text-brand-600">You came through a sales partner's link. The company will see who referred you.</p>}
         </Panel>

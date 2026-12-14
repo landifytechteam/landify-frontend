@@ -35,10 +35,10 @@ export default function ClientsLandingPage() {
           Pay as soon as you can to keep your plan active. <Link to="payments" className="font-semibold text-brand-600 hover:underline">Go to payments</Link>
         </Notice>
       )}
-      {(data.reservations ?? []).filter((r) => r.status === "CONFIRMED").map((r) => (
-        <Notice key={r.id} icon={CheckCircle2} title={`${r.property?.name ?? "Your plot"} is reserved for you`}>
-          {r.depositDueBy ? `Pay ${r.paymentOption === "OUTRIGHT" ? "the full price" : "your deposit"} by ${fullDate(r.depositDueBy)} to keep it. ` : "Pay within 7 days to keep it. "}
-          <Link to={`reservations/${r.id}`} className="font-semibold text-brand-600 hover:underline">Continue</Link>
+      {(data.reservations ?? []).filter((r) => r.status === "AWAITING_PAYMENT").map((r) => (
+        <Notice key={r.id} icon={CheckCircle2} title={`${r.property?.name ?? "Your plot"} is held for you`}>
+          {r.latestSubmission?.status === "PROCESSING" ? "Your receipt is being verified. " : r.depositDueBy ? `Pay and upload your receipt by ${fullDate(r.depositDueBy)} to keep it. ` : "Pay within 7 days to keep it. "}
+          <Link to={`reservations/${r.id}`} className="font-semibold text-brand-600 hover:underline">{r.latestSubmission?.status === "PROCESSING" ? "View" : "Pay now"}</Link>
         </Notice>
       ))}
       {data.kycStatus !== "VERIFIED" && (
